@@ -132,7 +132,7 @@ metrics_canopy = function (z, zmin = 2, type = "las")
     m_lad = c(lidRmetrics::metrics_lad(z = z, dz = 1, k = 0.5, z0 = 1),
               lidRmetrics::metrics_percabove(z = z, threshold = c(1, 2, 3, 5, 10)))
     
-    # for a canopy threshold, reatain only points above the threshold
+    # for a canopy threshold, retain only points above the threshold
     if (!is.na(zmin)) {
         z = z[z >= zmin] 
     }
