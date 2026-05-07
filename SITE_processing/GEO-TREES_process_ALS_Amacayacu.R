@@ -46,13 +46,13 @@ date = "2025-03-28"
 subsites = c("Amacayacu")
 
 # dir_input: The location of the input LAS or LAZ files to be processed. For AWS buckets, this is an s3 path. 
-dir_input = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_02_input_TEST")
+dir_input = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_02_input")
 
 # base pathname for the output directory
-dir_output = paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_03_output_TEST") 
+dir_output = paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_03_output") 
 
 # dir_output_sync: A directory for long-term storage of outputs, the geo-trees bucket on MAAP. For AWS buckets, this is an s3 path. 
-dir_output_sync = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_03_output_TEST")
+dir_output_sync = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_03_output")
 
 
 # PROCESSING OPTIONS: user-defined options for automatic processing ------------

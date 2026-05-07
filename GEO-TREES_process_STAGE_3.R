@@ -122,6 +122,7 @@ for (i in seq_along(subsites)) {
   
   metrics_raster_i = rast(dir_path) %>% 
     terra::as.data.frame(xy = TRUE) %>% 
+    dplyr::filter(mask_combined == 0) %>% 
     dplyr::mutate(subsite = subsites[i])
   
   # bind each subsite's gridded metrics together to form the dataset for modeling

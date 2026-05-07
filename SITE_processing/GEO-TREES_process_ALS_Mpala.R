@@ -93,17 +93,17 @@ DTM_reference = NULL #"../ALS_output/PanamaCanal/ALS/Helicopter_20230526/SantaRi
 
 # if (!(file.exists(dir_input))) {
 # 
-#   # unlink(file.path(paste0(dir_input, "/Mpala")), recursive = TRUE)
-#   
-#   # create _02_output
-#   dir.create(paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_02_input/Mpala"), recursive = TRUE)
-#   
-#   # PIPELINE = lasR::reader_las() +
-#   # 
-#   #   # write the point clouds to COPC
-#   #   lasR::write_copc(ofile = paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_02_input/Mpala/*.copc.laz"))
-#   # 
-#   # 
+  unlink(file.path(paste0(dir_input, "/Mpala")), recursive = TRUE)
+
+  # create _02_output
+  dir.create(paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_02_input/Mpala"), recursive = TRUE)
+
+  PIPELINE = lasR::reader_las() +
+
+    # write the point clouds to COPC
+    lasR::write_copc(ofile = paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_02_input/Mpala/*.copc.laz"))
+
+
 #   
 # 
 #   
@@ -115,9 +115,9 @@ DTM_reference = NULL #"../ALS_output/PanamaCanal/ALS/Helicopter_20230526/SantaRi
 #   
 #   lidR::catalog_retile(CTG)
 #   
-#   # exec(PIPELINE,
-#   #      on = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_01_raw"),
-#   #      with = list(progress = TRUE, chunk = 250))
+  exec(PIPELINE,
+       on = paste0("s3://nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_01_raw"),
+       with = list(progress = TRUE, chunk = 250))
 # 
 # }
 

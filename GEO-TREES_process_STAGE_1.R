@@ -4,132 +4,132 @@
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate quality layers describing the scan
 
-# if this raster layer does not yet exist 
+# if this raster layer does not yet exist
 if (!(file.exists(paste0(dir_output_list[2], "/quality_scan.tif")))) {
-  
+
   # # write LAX files if they don't exist
   # exec(write_lax(), on = paste0(dir_input, "/", subsite))
-  
+
   # read in the input files as a LAScatalog
   CTG = suppressMessages(lidR::readLAScatalog(paste0(dir_input, "/", subsite)))
   # drop empty chunks
   CTG = CTG[CTG$Number.of.point.records > 0]
   # set the coordinate reference system
   lidR::st_crs(CTG) = CRS_site
-  
+
   # set the chunk size to something memory safe
   opt_chunk_size(CTG) = opt_chunk
   opt_chunk_buffer(CTG) = opt_res
   opt_select(CTG) = "xyzanr"
-  
+
   # run in parallel
   plan(multisession, workers = opt_cores)
-  
+
   # generate the metrics for each subset of points
   m = suppressWarnings(
-    lidR::grid_metrics(CTG, 
-                       ~metrics_scan_quality(z = Z, 
-                                             a = get(opt_scan), 
-                                             rn = ReturnNumber, 
-                                             nr = NumberOfReturns, 
-                                             #Classification = Classification, 
-                                             res = opt_res), 
+    lidR::grid_metrics(CTG,
+                       ~metrics_scan_quality(z = Z,
+                                             a = get(opt_scan),
+                                             rn = ReturnNumber,
+                                             nr = NumberOfReturns,
+                                             #Classification = Classification,
+                                             res = opt_res),
                        res = opt_res)
-  ) |> 
+  ) |>
     # convert to a spatraster; grid_metrics returns a rasterstack from the raster package; names won't be written correctly to TIF format
     terra::rast()
-  
+
   # define a circular window with a 15 m radius
-  window = terra::focalMat(m, 
-                           d = 15, 
-                           type = "circle", 
+  window = terra::focalMat(m,
+                           d = 15,
+                           type = "circle",
                            fillNA = TRUE)
-  
-  d = m %>% 
-    tidyterra::select(n_1st, n_points) %>% 
-    terra::ifel(is.na(.), 0, .) %>% 
-    terra::focal(w = window, 
-                 fun = "sum", 
-                 na.policy = "omit", 
+
+  d = m %>%
+    tidyterra::select(n_1st, n_points) %>%
+    terra::ifel(is.na(.), 0, .) %>%
+    terra::focal(w = window,
+                 fun = "sum",
+                 na.policy = "omit",
                  na.rm = TRUE,
-                 fillvalue = 0) %>% 
+                 fillvalue = 0) %>%
     tidyterra::rename("d_1st" = "n_1st",
-                      "d_points" = "n_points") 
-  
+                      "d_points" = "n_points")
+
   quality_scan = c(m, d)
-  
+
   # save the metrics
   terra::writeRaster(quality_scan, filename = paste0(dir_output_list[2], "/quality_scan.tif"),
               overwrite = TRUE)
 }
-  
-#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+# #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # produce the outline of the acquisition, as a gpkg
 
-# if this raster layer does not yet exist 
+# if this raster layer does not yet exist
 if (!(file.exists(paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg")))) {
 
   quality_scan = terra::rast(paste0(dir_output_list[2], "/quality_scan.tif"))
-  
+
   # the number of points layer
   outline = quality_scan$n_points %>%
     # add a buffer to make sure that edge cells are not eliminated in the next step
-    terra::extend(c(1, 1, 1, 1)) %>% 
+    terra::extend(c(1, 1, 1, 1)) %>%
     # to reduce size, only boundary pixels, where NA and non-NA meet
-    terra::boundaries(inner = FALSE) %>% 
+    terra::boundaries(inner = FALSE) %>%
     # drop non-boundary pixels
-    tidyterra::filter(n_points == 1) %>% 
+    tidyterra::filter(n_points == 1) %>%
     # convert the pixels to points
-    terra::as.points(na.rm=TRUE, values=FALSE) %>% 
+    terra::as.points(na.rm=TRUE, values=FALSE) %>%
     # produce a concave hull of the points, without holes
-    terra::hull(type = "concave_length", param = 50, allowHoles = FALSE) %>% 
+    terra::hull(type = "concave_length", param = 50, allowHoles = FALSE) %>%
     # convert to an sf object
     sf::st_as_sf()
 
-  
+
   # save the GPKG of the study area
   sf::st_write(obj = outline,
                dsn = paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg"),
                delete_dsn = TRUE)
-  
+
 }
 
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate rasters from the provider's classification
 
-# if this raster layer does not yet exist 
+# if this raster layer does not yet exist
 if (!(file.exists(paste0(dir_output_list[4], "/GCA/dtm_privider.tif")))) {
-  PIPELINE = lasR::reader_las() + 
-    
+  PIPELINE = lasR::reader_las() +
+
     lasR::set_crs(CRS_site) +
-    
+
     # dtm_provider
     lasR::dtm(res = 1, ofile = paste0(dir_output_list[4], "/GCA/dtm_privider.tif")) +
-    
+
     # retain the highest point for classification raster
     lasR::filter_with_grid(1, operator = "max") +
 
     # classification_provider
     lasR::rasterize(1, operators = "c_max", filter = "", ofile = paste0(dir_output_list[4], "/GCA/classification_provider.tif"))
-    
+
     CTG = suppressMessages(lidR::readLAScatalog(paste0(dir_input, "/", subsite)))
     # drop empty chunks
     CTG = CTG[CTG$Number.of.point.records > 0]
-    
+
     # chunk size
     opt_chunk_size(CTG) = opt_chunk
     # read in only classification
     opt_select(CTG) = "xyzc"
-    
-    # run the pipeline         
-    lasR::exec(PIPELINE,
+
+    # run the pipeline
+    RUN = lasR::exec(PIPELINE,
                on = CTG,
                ncores = lasR::concurrent_files(opt_cores),
                progress = TRUE)
 }
 
- 
+
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # classify the point cloud
 
@@ -148,65 +148,66 @@ if (length(list.files(paste0(dir_output_list[1], "/tiles"))) == 0) {
     
     # classify points as noise if there are fewer than 5 points within their 27 adjacent 
     # 8x8x4 m voxels
-    lasR::classify_with_ivf(res = c(8, 8, 4), n = 5, class = 18L) +
+    lasR::classify_with_ivf(res = c(8, 8, 4), n = 5, class = 7L) +
 
+    classify_with_sor(k = 50, m = 6, class = 18L) +
     
-    # classify ground returns with the progressive TIN densification
-    lasR::classify_with_ptd(
-      res = 10,
-      angle = opt_slope,
-      distance = 2,
-      filter = drop_noise(),
-      spacing = 0.25,
-      class = 2L
-    ) +
-    
-    # add HAG, the height above ground for all points
-    lasR::hag() +
+    # # classify ground returns with the progressive TIN densification
+    # lasR::classify_with_ptd(
+    #   res = 10,
+    #   angle = opt_slope,
+    #   distance = 2,
+    #   filter = drop_noise(),
+    #   spacing = 0.25,
+    #   class = 2L
+    # ) +
+    # 
+    # # add HAG, the height above ground for all points
+    # lasR::hag() +
 
     # write the point clouds with ground and noise points classified
     lasR::write_copc(paste0(dir_output_list[1], "/tiles/*.copc.laz")
-                    ) +
+                    ) #+
 
-    # dtm_provider; terrain Z values from triangulation of data provider’s classification
-    lasR::dtm(res = 1,
-              ofile = paste0(dir_output_list[2], "/dtm.tif")
-              ) +
-
-    lasR::delete_noise() +
-
-    # dsm_highest.tif; the maximum Z value in each cell
-    lasR::rasterize(res = 1,
-                    operators = "max",
-                    filter = c(lasR::keep_first(), lasR::drop_noise()),
-                    ofile = paste0(dir_output_list[2], "/dsm_highest.tif")
-                    ) +
-
-    # generate a triangulation of ground points within the limits
-    (tri = lasR::triangulate(filter = c(lasR::keep_first(), lasR::drop_noise()))) +
-
-    # dsm_tin.tif; the maximum Z value in each cell
-    lasR::rasterize(1,
-                    operators = tri,
-                    ofile = paste0(dir_output_list[2], "/dsm_tin.tif")) +
-
-
-    # dsm_lspikefree.tif: triangulation of Z values from spike-free algorithm
-    lasR::spikefree(
-                      res = 1,
-                      freeze_distance = 0,
-                      height_buffer = 0.5,
-                      filter = c(lasR::keep_first(), lasR::drop_noise()),
-                      ofile = paste0(dir_output_list[2], "/dsm_lspikefree.tif")
-      ) +
-
-    # retain the highest point for the classification raster
-    lasR::filter_with_grid(1, operator = "max") +
-
-    # classification.tif; workflow classification of each cell
-    lasR::rasterize(1, operators = "c_mode",
-                    filter = "",
-                    ofile = paste0(dir_output_list[4], "/GCA/classification.tif"))
+    # # dtm_provider; terrain Z values from triangulation of data provider’s classification
+    # lasR::dtm(res = 1,
+    #           ofile = paste0(dir_output_list[2], "/dtm.tif")
+    #           ) +
+    # 
+    # lasR::delete_noise() +
+    # 
+    # # dsm_highest.tif; the maximum Z value in each cell
+    # lasR::rasterize(res = 1,
+    #                 operators = "max",
+    #                 filter = c(lasR::keep_first(), lasR::drop_noise()),
+    #                 ofile = paste0(dir_output_list[2], "/dsm_highest.tif")
+    #                 ) +
+    # 
+    # # generate a triangulation of ground points within the limits
+    # (tri = lasR::triangulate(filter = c(lasR::keep_first(), lasR::drop_noise()))) +
+    # 
+    # # dsm_tin.tif; the maximum Z value in each cell
+    # lasR::rasterize(1,
+    #                 operators = tri,
+    #                 ofile = paste0(dir_output_list[2], "/dsm_tin.tif")) +
+    # 
+    # 
+    # # dsm_lspikefree.tif: triangulation of Z values from spike-free algorithm
+    # lasR::spikefree(
+    #                   res = 1,
+    #                   freeze_distance = 0,
+    #                   height_buffer = 0.5,
+    #                   filter = c(lasR::keep_first(), lasR::drop_noise()),
+    #                   ofile = paste0(dir_output_list[2], "/dsm_lspikefree.tif")
+    #   ) +
+    # 
+    # # retain the highest point for the classification raster
+    # lasR::filter_with_grid(1, operator = "max") +
+    # 
+    # # classification.tif; workflow classification of each cell
+    # lasR::rasterize(1, operators = "c_mode",
+    #                 filter = "",
+    #                 ofile = paste0(dir_output_list[4], "/GCA/classification.tif"))
     
   
   CTG = suppressMessages(lidR::readLAScatalog(paste0(dir_input, "/", subsite)))
