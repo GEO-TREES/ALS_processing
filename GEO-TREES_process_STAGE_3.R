@@ -43,10 +43,10 @@ subsites = c("Amacayacu")
 dir_input = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_03_output_TEST")
 
 # base pathname for the output directory
-dir_output = paste0("./AGBD_output/", site, "/AGBD") 
+dir_output = paste0("./AGBD_output/", site, "_TEST/AGBD") 
 
 # dir_output_sync: A directory for long-term storage of outputs, the geo-trees bucket on MAAP. For AWS buckets, this is an s3 path. 
-dir_output_sync = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/AGBD")
+dir_output_sync = paste0("my-team-buckets/nasa-maap-geotrees/", site, "_TEST/AGBD")
 
 # set the coordinate reference system for the site
 CRS_site = 9377
@@ -477,13 +477,52 @@ pixels_AGBD_raster = pixels_AGBD %>%
 
 ################################################################################
 
-options(repr.plot.width = 12, repr.plot.height = 7)
+
+################################################################################
+
 
 pixels_AGBD %>%
   ggplot(aes(x = AGBD, y = CI_95)) +
   geom_point(size = 2, alpha = .5, color = "steelblue3") + 
-  theme_bw(base_size = 15) +
+  theme_bw(base_size = 12) +
   facet_grid(model_name ~ subsite)
+
+################################################################################
+
+ggR(pixels_AGBD_raster$AGBD,
+    geom_raster = TRUE) +
+  scale_fill_gradientn(colors = viridisLite::viridis(n = 20),
+                       na.value = "white",
+                       # limits = c(range_AGB),
+                       name = "AGB density (Mg/ha)") +
+  scale_x_continuous(expand = expansion(mult = c(.02, .02))) + 
+  scale_y_continuous(expand = expansion(mult = c(.2, .01))) +
+  # ggtitle("Linear regression") +
+  theme_bw(base_size = 12) +
+  theme_map +
+  theme(panel.background = element_rect(fill = "white"),
+        panel.grid.major = element_blank(),
+        plot.title = element_text(hjust = 0.5)) +
+  guides(fill = guide_colourbar(title.position="top"))
+
+################################################################################
+
+ggR(pixels_AGBD_raster$CI_95_percent %>% filter(CI_95_percent <= 200),
+    geom_raster = TRUE) +
+  scale_fill_gradientn(colors = viridisLite::magma(n = 20),
+                       na.value = "white",
+                       trans = "log10",
+                       # limits = c(range_AGB),
+                       name = "95CI percent uncertainty (% AGBD)") +
+  scale_x_continuous(expand = expansion(mult = c(.02, .02))) + 
+  scale_y_continuous(expand = expansion(mult = c(.2, .01))) +
+  # ggtitle("Linear regression") +
+  theme_bw(base_size = 12) +
+  theme_map +
+  theme(panel.background = element_rect(fill = "white"),
+        panel.grid.major = element_blank(),
+        plot.title = element_text(hjust = 0.5)) +
+  guides(fill = guide_colourbar(title.position="top"))
 
 ################################################################################
 

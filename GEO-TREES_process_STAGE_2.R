@@ -2,20 +2,20 @@
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # STAGE 2
 
-# list of directories created in STAGE 1
-dir_output_list = c(
-  paste0(dir_output, "/", subsite, "/_L1"),
-  paste0(dir_output, "/", subsite, "/_L2"),
-  paste0(dir_output, "/", subsite, "/_L3"),
-  paste0(dir_output, "/", subsite, "/custom"),
-  #
-  paste0(dir_output, "/", subsite, "/_L1/tiles"),
-  paste0(dir_output, "/", subsite, "/_L1/plots"),
-  paste0(dir_output, "/", subsite, "/_L1/quadrats"),
-  paste0(dir_output, "/", subsite, "/custom/GCA"),
-  paste0(dir_output, "/", subsite, "/custom/canopy"),
-  paste0(dir_output, "/", subsite, "/custom/terrain")
-) 
+# # list of directories created in STAGE 1
+# dir_output_list = c(
+#   paste0(dir_output, "/", subsite, "/_L1"),
+#   paste0(dir_output, "/", subsite, "/_L2"),
+#   paste0(dir_output, "/", subsite, "/_L3"),
+#   paste0(dir_output, "/", subsite, "/custom"),
+#   #
+#   paste0(dir_output, "/", subsite, "/_L1/tiles"),
+#   paste0(dir_output, "/", subsite, "/_L1/plots"),
+#   paste0(dir_output, "/", subsite, "/_L1/quadrats"),
+#   paste0(dir_output, "/", subsite, "/custom/GCA"),
+#   paste0(dir_output, "/", subsite, "/custom/canopy"),
+#   paste0(dir_output, "/", subsite, "/custom/terrain")
+# ) 
 
 ###
 
@@ -42,7 +42,8 @@ dir_output_list = c(
 ###
 
 # read in the quadrat polygons, output from plot data processing workflow
-quadrats = sf::read_sf("my-team-buckets/nasa-maap-geotrees/Amacayacu/PDA/2024-08-03/v1/v0-1/L3/Amacayacu_PDA_2024-08-03_v1_v0-1_L3_quad.gpkg") %>%
+quadrats = sf::read_sf(#"my-team-buckets/nasa-maap-geotrees/Amacayacu/PDA/2024-08-03/v1/v0-1/L3/Amacayacu_PDA_2024-08-03_v1_v0-1_L3_quad.gpkg"
+  "my-team-buckets/nasa-maap-geotrees/Wanang/PDA/wanang_quad_poly_rotated.gpkg") %>%
   st_transform(crs = CRS_site)
 
 # recombine the quadrats into plots for clipping by plot ID
