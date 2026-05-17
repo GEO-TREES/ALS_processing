@@ -107,7 +107,7 @@ for (i in seq_along(subsites)) {
   
   metrics_quadrats_i = sf::read_sf(dir_path) %>% 
     # 50 x 50 only
-    dplyr::filter(Quadrat_dim_x == reso) %>% 
+    # dplyr::filter(quadrat_dim_x_m == reso) %>% 
     dplyr::mutate(subsite = subsites[i])
   
   # bind each subsite's quadrats together to form the dataset for modeling

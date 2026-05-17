@@ -3,8 +3,6 @@
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate quality layers describing the scan
-
-# generate quality layers describing the scan
 f.quality_scan = function(path_quality_scan,
                           path_02_input,
                           CRS_site,
@@ -12,10 +10,10 @@ f.quality_scan = function(path_quality_scan,
                           opt_res) {
   
   # if this raster layer does not yet exist
-  if (!(file.exists(paste0(dir_output_list[2], "/quality_scan.tif")))) {
+  if (!(file.exists(path_quality_scan))) {
     
     # write LAX files if they don't exist
-    exec(write_lax(), on = paste0(dir_input, "/", subsite))
+    exec(write_lax(), on = path_02_input)
   
     # read in the input files as a LAScatalog
     CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
@@ -72,17 +70,7 @@ f.quality_scan = function(path_quality_scan,
 }
 
 
-f.quality_scan(
-  path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif"),
-  path_02_input = paste0(dir_input, "/", subsite),
-  CRS_site = CRS_site,
-  opt_chunk = opt_chunk,
-  opt_res = opt_res
-)
-
 # #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# produce the outline of the acquisition, as a gpkg
-
 # produce the outline of the acquisition, as a gpkg
 f.outline = function(
     path_outline_localCRS,
@@ -118,10 +106,6 @@ f.outline = function(
   }
 }
 
-f.outline(
-  path_outline_localCRS = paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg"),
-  path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif")
-)
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate rasters from the provider's classification
@@ -166,15 +150,6 @@ f.rasters_provider = function(
   }
 }
 
-# generate rasters from the provider's classification
-f.rasters_provider(
-  path_dtm_provider = paste0(dir_output_list[4], "/GCA/dtm_provider.tif"),
-  CRS_site = CRS_site,
-  path_classification_provider = paste0(dir_output_list[4], "/GCA/classification_provider.tif"),
-  opt_chunk = opt_chunk,
-  opt_select = opt_select,
-  opt_cores = opt_cores
-)
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # classify the point cloud and produce L1 and L2 outputs
@@ -196,7 +171,7 @@ f.classify = function(
     ) {
   
   # if the _L1 folder is empty
-  if (length(list.files(path_L1_tiles) == 0)) {
+  if (length(list.files(path_L1_tiles)) == 0) {
     
     PIPELINE = lasR::reader_las() + 
       
@@ -316,23 +291,6 @@ f.classify = function(
   }
 }
 
-# classify the point cloud and produce L1 and L2 outputs
-f.classify(
-  path_L1_tiles = paste0(dir_output_list[1], "/tiles"),
-  CRS_site = CRS_site,
-  path_dtm = paste0(dir_output_list[2], "/dtm.tif"),
-  path_dsm_highest = paste0(dir_output_list[2], "/dsm_highest.tif"),
-  path_dsm_tin = paste0(dir_output_list[2], "/dsm_tin.tif"),
-  path_dsm_lspikefree = paste0(dir_output_list[2], "/dsm_lspikefree.tif"),
-  path_classification = paste0(dir_output_list[4], "/GCA/classification.tif"),
-  path_02_input = paste0(dir_input, "/", subsite),
-  opt_chunk = opt_chunk,
-  opt_attributes = opt_attributes,
-  opt_cores = opt_cores,
-  path_chm_highest = paste0(dir_output_list[2], "/chm_highest.tif"),
-  path_chm_tin = paste0(dir_output_list[2], "/chm_tin.tif"),
-  path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif")
-)
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # produce ground quality raster for assessing the quality of the ground classification
@@ -412,16 +370,6 @@ f.quality_ground = function (
   } 
 }
 
-# produce ground quality raster for assessing the quality of the ground classification
-# and generating mask layers
-f.quality_ground(
-  path_quality_ground = paste0(dir_output_list[2], "/quality_ground.tif"),
-  path_L1_tiles = paste0(dir_output_list[1], "/tiles"),
-  path_classification = paste0(dir_output_list[4], "/GCA/classification.tif"),
-  opt_buffer = opt_buffer,
-  opt_select = opt_select,
-  opt_cores = opt_cores
-)
 
 #-------------------------------------------------------------------------------
 # generate masks layer
@@ -470,15 +418,6 @@ f.masks = function (
                 overwrite = TRUE)
   }
 }
-
-# generate masks layer
-f.masks(
-  path_masks = paste0(dir_output_list[2], "/masks.tif"),
-  path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif"),
-  path_quality_ground = paste0(dir_output_list[2], "/quality_ground.tif"),
-  path_classification = paste0(dir_output_list[4], "/GCA/classification.tif"),
-  path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif")
-)
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate L3 products (canopy metrics)
@@ -571,27 +510,16 @@ if (length(list.files(path_L3)) == 0) {
 }
 }
 
-# generate L3 products (canopy metrics)
-f.canopy(
-  path_L3 = dir_output_list[3],
-  path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif"),
-  path_masks = paste0(dir_output_list[2], "/masks.tif"),
-  path_L1_tiles = paste0(dir_output_list[1], "/tiles")
-)
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate terrain rasters
-
-# generate terrain rasters
-f.terrain(
-  res_grid = 5,
-  path_terrain = paste0(dir_output_list[4], "/terrain"),
-  path_dtm = paste0(dir_output_list[2], "/dtm.tif"),
-  path_raster_terrain = paste0(dir_output_list[4], "/terrain/terrain.tif"),
-  path_L3 = dir_output_list[3],
+f.terrain = function(
+    res_grid,
+    path_terrain,
+    path_dtm,
+    path_L3
+    ) {
   
-)
-
 
 # if the terrain raster has not been written yet
 if (length(list.files(path_terrain)) == 0) { 
@@ -635,7 +563,7 @@ if (length(list.files(path_terrain)) == 0) {
     c(tpi, sa)
 
   # write a raster with the terrain metrics
-  terra::writeRaster(terrain, filename = path_raster_terrain,
+  terra::writeRaster(terrain, filename = paste0(path_terrain, "/terrain.tif"),
               overwrite = TRUE)
   
   # ~~~ AGGREGATE
@@ -662,4 +590,7 @@ if (length(list.files(path_terrain)) == 0) {
                                overwrite = TRUE)
 
   }
+  }
 }
+
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

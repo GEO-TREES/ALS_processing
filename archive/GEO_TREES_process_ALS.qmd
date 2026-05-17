@@ -1,3 +1,19 @@
+---
+title: "GEO_TREES_process_ALS"
+format: html
+editor: visual
+---
+
+## Quarto
+
+Quarto enables you to weave together content and executable code into a finished document. To learn more about Quarto see <https://quarto.org>.
+
+## Running Code
+
+When you click the **Render** button a document will be generated that includes both content and the output of embedded code. You can embed code like this:
+
+```{r}
+
 
 # temporary fix for Rstudio
 Sys.setenv(
@@ -19,13 +35,12 @@ library(tidyverse)
 library(future)
 library(sf)
 library(concaveman)
-# library(paws)
+library(paws)
 library(MultiscaleDTM)
 library(lidR)
 library(lasR)
 library(terra)
 library(tidyterra)
-# library(rlas)
 
 # load the GEO-TREES ALS helper functions
 source("./ALS_processing/ALS_processing_functions.R")
@@ -36,24 +51,25 @@ source("./ALS_processing/ALS_processing_functions.R")
 # dataset: The pathname structure to identify each dataset; ./{site}/ALS/{platform}_{yyyy-mm-dd}/
 
 # site: The location of a dataset, at the scale for which ALS can be acquired, and a single model for contiguous forest could reasonably be fitted.
-site = "Mpala"
+site = "Amacayacu"
 # type: the dataset type; ALS, TLS, or plot data.
 type = "ALS"
 # platform: the aircraft; Airplane, Helicopter, DroneMultiRotor, or DroneFixedWing.
 platform = "Airplane"
 # date: The date of the acquisition in yyyymmdd format; if acquired over multiple days, the last day.
-date = "2025-02-23"
+date = "2025-03-28"
 # subsite: For sites covering spatially disjunct data acquisitions, the name of the area of spatially continuous data.
-subsites = c("Mpala")
+subsites = c("Amacayacu")
 
 # dir_input: The location of the input LAS or LAZ files to be processed. For AWS buckets, this is an s3 path. 
-dir_input = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_02_input")
+dir_input = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_02_input_TEST/")
 
 # base pathname for the output directory
-dir_output = paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_03_output") 
+dir_output = paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_03_output") %>%
+  stringr::str_replace("_03_output", "_03_output_TEST")
 
 # dir_output_sync: A directory for long-term storage of outputs, the geo-trees bucket on MAAP. For AWS buckets, this is an s3 path. 
-dir_output_sync = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_03_output")
+dir_output_sync = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_03_output_TEST/")
 
 
 # PROCESSING OPTIONS: user-defined options for automatic processing ------------
@@ -82,81 +98,9 @@ opt_attributes = "xyzitanrcwp"
 # # option, the attributes to read in
 # opt_filter = "-thin_with_voxel .1"
 # set the coordinate reference system for the site
-CRS_site = 32637
+CRS_site = 9377
 # an exisiting reference DTM, if ground points should be classified from a previous terrain classification
 DTM_reference = NULL #"../ALS_output/PanamaCanal/ALS/Helicopter_20230526/SantaRita/output/_02_DTM_raster/dtm.tif"
-
-################################################################################
-# if _02_input is empty, copy the correct files over from _01_raw,
-# using lasR to tile and write as COPC
-# this step is completely user controlled
-
-# if (!(file.exists(dir_input))) {
-# 
-  unlink(file.path(paste0(dir_input, "/Mpala")), recursive = TRUE)
-
-  # create _02_output
-  dir.create(paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_02_input/Mpala"), recursive = TRUE)
-
-  PIPELINE = lasR::reader_las() +
-
-    # write the point clouds to COPC
-    lasR::write_copc(ofile = paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_02_input/Mpala/*.copc.laz"))
-
-
-#   
-# 
-#   
-#   CTG = lidR::readALScatalog(paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_01_raw"))
-#   CTG@output_options$drivers$LAS$param = list(index = TRUE)
-#   lidR::opt_chunk_size(CTG) = 250
-#   lidR::opt_output_files(CTG) = paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_02_input/Mpala/Mpala_{XLEFT}_{YBOTTOM}")
-#   opt_laz_compression(CTG) = TRUE
-#   
-#   lidR::catalog_retile(CTG)
-#   
-  exec(PIPELINE,
-       on = paste0("s3://nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_01_raw"),
-       with = list(progress = TRUE, chunk = 250))
-# 
-# }
-
-
-# SUBDIRECTORIES ###############################################################
-# create subdirectories for pipeline outputs
-
-# run stage 1 for each subsite
-for (x in seq_along(subsites)) {
-  
-  subsite = subsites[x]
-  
-  # list of directories to create
-  # these can be renamed; as long as they are in this order, the pipeline should run using this list of pathnames
-  dir_output_list = c(
-    paste0(dir_output, "/", subsite, "/_L1"),
-    paste0(dir_output, "/", subsite, "/_L2"),
-    paste0(dir_output, "/", subsite, "/_L3"),
-    paste0(dir_output, "/", subsite, "/custom"),
-    #
-    paste0(dir_output, "/", subsite, "/_L1/tiles"),
-    paste0(dir_output, "/", subsite, "/_L1/plots"),
-    paste0(dir_output, "/", subsite, "/_L1/quadrats"),
-    paste0(dir_output, "/", subsite, "/custom/GCA"),
-    paste0(dir_output, "/", subsite, "/custom/canopy"),
-    paste0(dir_output, "/", subsite, "/custom/terrain")
-  ) 
-  
-  # make the subdirectories if they don't exist
-  for (i in seq_along(dir_output_list)) {
-    
-    dir_path = dir_output_list[i]
-    
-    ifelse(!dir.exists(file.path(dir_path)),
-           dir.create(file.path(dir_path), recursive = TRUE), 
-           FALSE)
-    
-  }
-}
 
 
 # STAGE 1 ######################################################################
@@ -235,38 +179,51 @@ source("./ALS_processing/GEO-TREES_process_STAGE_2.R")
 
 if (opt_overwrite == TRUE) {
   
-  # delete the synced output folder
+  # delete the synced folder
   unlink(dir_output_sync, recursive = TRUE)
   
-  file.copy(from = dir_output,
-            # drop the last folder level from the string to prevent incorrect nesting
-            # (Sam doesn't know why this nesting gets moved up a level)
-            to = str_remove(dir_output_sync, "/[^/]+$"),
-            recursive = TRUE,
-            overwrite = TRUE)
+  # make the subdirectories if they don't exist
+  for (i in seq_along(dir_output_list)) {
+    
+    dir_path = stringr::str_replace(
+      dir_output_sync_list[i],
+      dir_output,
+      dir_output_sync)
+    
+    ifelse(!dir.exists(file.path(dir_path)),
+           dir.create(file.path(dir_path), recursive = TRUE), 
+           FALSE)
+    
+  }
+  
+  f = list.files(dir_output, recursive = TRUE, full.names = TRUE)
+  
+  f_sync = stringr::str_replace(
+    f,
+    dir_output,
+    dir_output_sync)
+  
+  file.copy(from = f,
+            to = f_sync,
+            recursive = FALSE)
 }
 
 ################################################################################
 
 
-# 
-# # make the subdirectories if they don't exist
-# for (i in seq_along(dir_output_list)) {
-#   
-#   dir_path = stringr::str_replace(
-#     dir_output_list[i],
-#     dir_output,
-#     dir_output_sync)
-#   
-#   ifelse(!dir.exists(file.path(dir_path)),
-#          dir.create(file.path(dir_path), recursive = TRUE), 
-#          FALSE)
-#   
-# }
-# 
-# f = list.files(dir_output, recursive = TRUE, full.names = FALSE)
+```
 
-# f_sync = stringr::str_replace(
-#   f,
-#   dir_output,
-#   dir_output_sync)
+You can add options to executable code like this
+
+```{r}
+
+for (x in seq_along(subsites)) {
+  
+  subsite = subsites[x]
+  
+  source("GEO-TREES_process_STAGE_1.R")
+}
+
+```
+
+The `echo: false` option disables the printing of code (only output is displayed).

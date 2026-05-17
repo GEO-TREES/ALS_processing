@@ -41,32 +41,43 @@
 # }
 ###
 
-# read in the quadrat polygons, output from plot data processing workflow
-quadrats = sf::read_sf(#"my-team-buckets/nasa-maap-geotrees/Amacayacu/PDA/2024-08-03/v1/v0-1/L3/Amacayacu_PDA_2024-08-03_v1_v0-1_L3_quad.gpkg"
-  "my-team-buckets/nasa-maap-geotrees/Wanang/PDA/wanang_quad_poly_rotated.gpkg") %>%
-  st_transform(crs = CRS_site)
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# clip the point cloud for the plot and each quadrat and generate quadrat-level canopy metrics
 
-# recombine the quadrats into plots for clipping by plot ID
-plots = quadrats %>% 
-  dplyr::group_by(Plot_name) %>% 
-  dplyr::summarise() %>% 
-  # add a buffer for point cloud clipping
-  sf::st_buffer(200)
+f.quadrats = function(
+  path_quadrats = "my-team-buckets/nasa-maap-geotrees/Wanang/PDA/wanang_quad_poly_rotated.gpkg",
+  CRS_site = CRS_site,
+  path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif"),
+  path_outline = paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg"),
+  path_L1_plots = paste0(dir_output, "/", subsite, "/_L1/plots"),
+  path_L1_tiles = paste0(dir_output, "/", subsite, "/_L1/tiles"),
+  path_L1_quadrats = paste0(dir_output, "/", subsite, "/_L1/quadrats"),
+  path_metrics_quadrats = paste0(dir_output_list[3], "/metrics_canopy_quadrats.gpkg")
+  ) {
 
-# check with John about this
-# get a list of quadrat resolutions; must be exact
-resos = quadrats$Quadrat_dim_x %>% factor() %>% levels()
-
-
-for (i in seq_along(subsites)) {
+  # read in the quadrat polygons, output from plot data processing workflow
+  quadrats = lapply(path_quadrats, 
+                    FUN = function(x) {
+                      sf::read_sf(x) %>%
+                        st_transform(crs = CRS_site)
+                    })
   
-  subsite = subsites[i]
+  # recombine the quadrats into plots for clipping by plot ID
+  plots = quadrats %>% 
+    dplyr::group_by(Plot_name) %>% 
+    dplyr::summarise() %>% 
+    # add a buffer for point cloud clipping
+    sf::st_buffer(200)
+  
+  # check with John about this
+  # get a list of quadrat resolutions; must be exact
+  resos = quadrats$Quadrat_dim_x %>% factor() %>% levels()
   
   # load in the clean CHM
-  chm = rast(paste0(dir_output_list[2], "/chm_lspikefree.tif"))
+  chm = rast(path_chm_lspikefree)
   
   # the outline of the subsite
-  outline = read_sf(paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg"))
+  outline = read_sf(path_outline)
   
   # find which plots are within the subsite
   plots_i = plots %>% 
@@ -75,7 +86,7 @@ for (i in seq_along(subsites)) {
   
   # ~~~ PLOTS
   # if the quadrat points clouds do not exist yet
-  if (length(list.files(paste0(dir_output, "/", subsite, "/_L1/plots"))) == 0){
+  if (length(list.files(path_L1_plots)) == 0){
     
     # if there are quadrats to clip at this subsite
     if (nrow(plots) > 0) {
@@ -83,11 +94,11 @@ for (i in seq_along(subsites)) {
       future::plan(multisession, workers = opt_cores)
     
     # read in the tiles that intersect with the plots
-    CTG = lidR::readLAScatalog(paste0(dir_output, "/", subsite, "/_L1/tiles")) %>% 
+    CTG = lidR::readLAScatalog(path_L1_tiles) %>% 
       catalog_intersect(plots)
     
     opt_laz_compression(CTG) = TRUE
-    opt_output_files(CTG) = paste0(dir_output, "/", subsite, "/_L1/plots/{Plot_name}")
+    opt_output_files(CTG) = paste0(path_L1_plots, "/{Plot_name}")
     
     # clip the point cloud by quadrat
     clip_roi(CTG, plots_i) 
@@ -96,7 +107,7 @@ for (i in seq_along(subsites)) {
   
   # ~~~ QUADRATS
   # if the quadrat points clouds do not exist yet
-  if (length(list.files(paste0(dir_output, "/", subsite, "/_L1/quadrats"))) == 0){
+  if (length(list.files(path_L1_quadrats)) == 0){
     
     for (j in seq_along(resos)) {
       
@@ -115,7 +126,7 @@ for (i in seq_along(subsites)) {
         future::plan(multisession, workers = opt_cores)
         
         # read in the tiles that intersect with the quadrats
-        CTG = lidR::readLAScatalog(paste0(dir_output, "/", subsite, "/_L1/tiles")) %>% 
+        CTG = lidR::readLAScatalog(path_L1_tiles) %>% 
           catalog_intersect(quadrats)
         
         # keep non-noise 1st returns
@@ -123,14 +134,14 @@ for (i in seq_along(subsites)) {
         
         # must be .las for plot_metrics
         opt_laz_compression(CTG) = FALSE
-        opt_output_files(CTG) = paste0(dir_output, "/", subsite, "/_L1/quadrats/{Quadrat_name}")
+        opt_output_files(CTG) = paste0(path_L1_quadrats, "/{Quadrat_name}")
         
         # clip the point cloud by quadrat
         lidR::clip_roi(CTG, quadrats_j) 
         
         # ~~~ METRICS
         # read in the tiles that intersect with the quadrats
-        CTG = lidR::readLAScatalog(paste0(dir_output, "/", subsite, "/_L1/quadrats")) %>% 
+        CTG = lidR::readLAScatalog(path_L1_quadrats) %>% 
           catalog_intersect(quadrats)
         
         # produce the metrics
@@ -156,7 +167,7 @@ for (i in seq_along(subsites)) {
         
         # save the GPKG of the metrics
         sf::st_write(obj = metrics_canopy_quadrats,
-                     dsn = paste0(dir_output_list[3], "/metrics_canopy_quadrats.gpkg"),
+                     dsn = path_metrics_quadrats,
                      delete_dsn = TRUE)
         
       }
