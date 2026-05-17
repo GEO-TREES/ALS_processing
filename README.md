@@ -1,6 +1,14 @@
 A place to maintain code for processing ALS data for GEO-TREES sites and for integrating plot data and TLS data inputs. 
 Also a place to keep notebooks demonstrating data and processing appraoches. 
 
+To run the ALS processing pipeline on a local system:
+1. Clone the repository.
+2. Find the correct parameters file for your site in the ./parameters folder; these files are named Site_ALS_platform_yyyy-mm-dd.R. If it does not exist, you may to have to create it by duplicating and editing one of these files from a different site.
+3. Specify the dir_input and dir_output folders for your local filing system.
+4. Open GEO-TREES_process_ALS.R; under # ACQUISITION PROCESSING PARAMETERS, replace the source file with the correct parameters file.
+5. Ensure that the pathname is correct for ALS_processing_functions.R.
+6. Run GEO-TREES_process_ALS.R.
+
 __TO DO:__
 
 <ins> MAAP </ins>
