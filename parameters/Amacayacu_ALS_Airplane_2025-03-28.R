@@ -20,17 +20,17 @@ subsites = c("Amacayacu")
 # dir_input: The location of the input LAS or LAZ files to be processed. 
 # for AWS buckets, this is an s3 path starting after the bucket name, ending with a slash
 # for local processing, the full pathname of the dataset
-dir_input = paste0(site, "/", type, "/", platform, "_", date, "/_02_input/")
-  #paste0(site, "/", type, "/", platform, "_", date, "/_02_input_TEST/")
+dir_input = #paste0(site, "/", type, "/", platform, "_", date, "/_02_input/")
+  paste0(site, "/", type, "/", platform, "_", date, "/_02_input_TEST/")
 
 # base pathname for the output directory where the data product structure should be created
-dir_output = paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_03_output") 
-  #paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_03_output_TEST") 
+dir_output = #paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_03_output") 
+  paste0("./ALS_output/", site, "/", type, "/", platform, "_", date, "/_03_output_TEST") 
 
 # dir_output_sync: A directory for long-term storage of outputs, the geo-trees bucket on MAAP. 
 # For buckets on MAAP, this is an s3 path. For local processing, this can be NULL.
-dir_output_sync = paste0(site, "/", type, "/", platform, "_", date, "/_03_output")
-  #paste0(site, "/", type, "/", platform, "_", date, "/_03_output_TEST")
+dir_output_sync = #paste0(site, "/", type, "/", platform, "_", date, "/_03_output")
+  paste0(site, "/", type, "/", platform, "_", date, "/_03_output_TEST")
 
 # the location of the AGBD output quadrats from the plot workflow
 # can be several files for different quadrat dimensions 
@@ -38,7 +38,7 @@ dir_output_sync = paste0(site, "/", type, "/", platform, "_", date, "/_03_output
 path_quadrats = #NULL
   c(
   "my-team-buckets/nasa-maap-geotrees/Amacayacu/PDA/2024-08-03/v1/v0-1/L3/Amacayacu_PDA_2024-08-03_v1_v0-1_L3_quad.gpkg",
-  "my-team-buckets/nasa-maap-geotrees/Amacayacu/PDA/2024-08-03/v2/v0-1/L3/Amacayacu_PDA_2024-08-03_v2_v0-1_L3_quad.gpkg",
+  # "my-team-buckets/nasa-maap-geotrees/Amacayacu/PDA/2024-08-03/v2/v0-1/L3/Amacayacu_PDA_2024-08-03_v2_v0-1_L3_quad.gpkg",
   "my-team-buckets/nasa-maap-geotrees/Amacayacu/PDA/2024-08-03/v3/v0-1/L3/Amacayacu_PDA_2024-08-03_v3_v0-1_L3_quad.gpkg"
   )
   

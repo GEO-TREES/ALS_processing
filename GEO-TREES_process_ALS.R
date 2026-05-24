@@ -6,6 +6,8 @@ Sys.setenv(
 )
 .libPaths(c(Sys.getenv("R_LIBS_USER"), Sys.getenv("R_LIBS_SITE"), "/opt/R/4.5.1/lib/R/library"))
 
+# library(remotes)
+# remotes::install_github("https://github.com/r-lidar/lasR/tree/devel", force = TRUE)
 
 # install.packages("lidR", dependencies = TRUE)
 # install.packages("future")
@@ -34,11 +36,11 @@ source("./ALS_processing/ALS_processing_functions.R")
 
 # load the acquisition-specific processing parameters 
 
-# source("./ALS_processing/parameters/Amacayacu_ALS_Airplane_2025-03-28.R")
-# source("./ALS_processing/parameters/Wanang_ALS_Helicopter_2025-10-17.R")
 # source("./ALS_processing/parameters/Pasoh_ALS_Airplane_2026-04-07.R")
-source("./ALS_processing/parameters/PanamaCanal_ALS_Helicopter_2023-05-27.R")
 
+# source("./ALS_processing/parameters/Wanang_ALS_Helicopter_2025-10-17.R")
+source("./ALS_processing/parameters/PanamaCanal_ALS_Helicopter_2023-05-27.R")
+# source("./ALS_processing/parameters/Amacayacu_ALS_Airplane_2025-03-28.R")
 
 
 # run the workflow for each subsite
@@ -150,88 +152,137 @@ for (i in seq_along(subsites)) {
     path_02_input = paste0(dir_input, subsite)
   }
   
-  # generate quality layers describing the scan
-  f.quality_scan(
-    path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif"),
-    path_02_input = path_02_input,
-    CRS_site = CRS_site,
-    opt_chunk = opt_chunk,
-    opt_res = opt_res
-    )
+    #---------------------------------------------------------------------------
+    # generate quality layers describing the scan
     
+    # if this raster layer does not yet exist
+    if (!(file.exists(paste0(dir_output_list[2], "/quality_scan.tif")))) {
+    
+      f.quality_scan(
+        path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif"),
+        path_02_input = path_02_input,
+        CRS_site = CRS_site,
+        opt_chunk = opt_chunk,
+        opt_res = opt_res,
+        opt_filter = opt_filter
+        )
+    }
+    
+    #---------------------------------------------------------------------------
     # produce the outline of the acquisition, as a gpkg
-    f.outline(
-      path_outline_localCRS = paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg"),
-      path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif")
-      )
     
+    # if this raster layer does not yet exist
+    if (!(file.exists(paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg")))) {
     
+      f.outline(
+        path_outline_localCRS = paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg"),
+        path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif")
+        )
+    }
+    
+    #---------------------------------------------------------------------------
     # generate rasters from the provider's classification
-    f.rasters_provider(
-      path_dtm_provider = paste0(dir_output_list[4], "/GCA/dtm_provider.tif"),
-      CRS_site = CRS_site,
-      path_classification_provider = paste0(dir_output_list[4], "/GCA/classification_provider.tif"),
-      path_02_input = path_02_input,
-      opt_chunk = opt_chunk,
-      opt_select = opt_select,
-      opt_cores = opt_cores
-      )
     
+    # if this raster layer does not yet exist
+    if (!(file.exists(paste0(dir_output_list[4], "/GCA/dtm_provider.tif")))) {
+    
+      f.rasters_provider(
+        path_dtm_provider = paste0(dir_output_list[4], "/GCA/dtm_provider.tif"),
+        CRS_site = CRS_site,
+        path_classification_provider = paste0(dir_output_list[4], "/GCA/classification_provider.tif"),
+        path_02_input = path_02_input,
+        opt_chunk = opt_chunk,
+        opt_select = opt_select,
+        opt_cores = opt_cores
+        )
+    }
+    
+    #---------------------------------------------------------------------------
     # classify the point cloud and produce L1 and L2 outputs
-    f.classify(
-      path_L1_tiles = paste0(dir_output_list[1], "/tiles"),
-      opt_filter = opt_filter,
-      CRS_site = CRS_site,
-      path_dtm = paste0(dir_output_list[2], "/dtm.tif"),
-      path_dsm_highest = paste0(dir_output_list[2], "/dsm_highest.tif"),
-      path_dsm_tin = paste0(dir_output_list[2], "/dsm_tin.tif"),
-      path_dsm_lspikefree = paste0(dir_output_list[2], "/dsm_lspikefree.tif"),
-      path_classification = paste0(dir_output_list[4], "/GCA/classification.tif"),
-      path_02_input = path_02_input,
-      opt_chunk = opt_chunk,
-      opt_attributes = opt_attributes,
-      opt_cores = opt_cores,
-      path_chm_highest = paste0(dir_output_list[2], "/chm_highest.tif"),
-      path_chm_tin = paste0(dir_output_list[2], "/chm_tin.tif"),
-      path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif")
-      )
     
+    # if the _L1 folder is empty
+    if (length(list.files(paste0(dir_output_list[1], "/tiles"))) == 0) {
     
+      f.classify(
+        path_L1_tiles = paste0(dir_output_list[1], "/tiles"),
+        opt_filter = opt_filter,
+        CRS_site = CRS_site,
+        path_dtm = paste0(dir_output_list[2], "/dtm.tif"),
+        path_dsm_highest = paste0(dir_output_list[2], "/dsm_highest.tif"),
+        path_dsm_tin = paste0(dir_output_list[2], "/dsm_tin.tif"),
+        path_dsm_lspikefree = paste0(dir_output_list[2], "/dsm_lspikefree.tif"),
+        path_classification = paste0(dir_output_list[4], "/GCA/classification.tif"),
+        path_02_input = path_02_input,
+        opt_chunk = opt_chunk,
+        opt_attributes = opt_attributes,
+        opt_cores = opt_cores,
+        path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif"),
+        path_chm_highest = paste0(dir_output_list[2], "/chm_highest.tif"),
+        path_chm_tin = paste0(dir_output_list[2], "/chm_tin.tif"),
+        path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif")
+        )
+    }
+    
+    #---------------------------------------------------------------------------
     # produce ground quality raster
-    f.quality_ground(
-      path_quality_ground = paste0(dir_output_list[2], "/quality_ground.tif"),
-      path_L1_tiles = paste0(dir_output_list[1], "/tiles"),
-      path_classification = paste0(dir_output_list[4], "/GCA/classification.tif"),
-      opt_buffer = opt_buffer,
-      opt_select = opt_select,
-      opt_cores = opt_cores
-      )
     
     
+    # if this raster layer does not yet exist 
+    if (!(file.exists(paste0(dir_output_list[2], "/quality_ground.tif")))) {
+    
+      f.quality_ground(
+        path_quality_ground = paste0(dir_output_list[2], "/quality_ground.tif"),
+        path_L1_tiles = paste0(dir_output_list[1], "/tiles"),
+        path_classification = paste0(dir_output_list[4], "/GCA/classification.tif"),
+        opt_buffer = opt_buffer,
+        opt_select = opt_select,
+        opt_cores = opt_cores
+        )
+    }
+    
+    #---------------------------------------------------------------------------
     # generate masks layer
-    f.masks(
-      path_masks = paste0(dir_output_list[2], "/masks.tif"),
-      path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif"),
-      path_quality_ground = paste0(dir_output_list[2], "/quality_ground.tif"),
-      path_classification = paste0(dir_output_list[4], "/GCA/classification.tif"),
-      path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif")
-      )
     
+    # if this raster layer does not yet exist 
+    if (!(file.exists(paste0(dir_output_list[2], "/masks.tif")))) {
+    
+      f.masks(
+        path_masks = paste0(dir_output_list[2], "/masks.tif"),
+        path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif"),
+        path_quality_ground = paste0(dir_output_list[2], "/quality_ground.tif"),
+        path_classification = paste0(dir_output_list[4], "/GCA/classification.tif"),
+        path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif")
+        )
+    }
+    
+    #---------------------------------------------------------------------------
     # generate L3 products (canopy metrics)
-    f.canopy(
-      path_L3 = dir_output_list[3],
-      path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif"),
-      path_masks = paste0(dir_output_list[2], "/masks.tif"),
-      path_L1_tiles = paste0(dir_output_list[1], "/tiles")
-      )
     
+    # if the files don't exist yet
+    if (length(list.files(dir_output_list[3])) == 0) {
+    
+      f.canopy(
+        path_L3 = dir_output_list[3],
+        path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif"),
+        path_masks = paste0(dir_output_list[2], "/masks.tif"),
+        path_L1_tiles = paste0(dir_output_list[1], "/tiles")
+        )
+    }
+    
+    #---------------------------------------------------------------------------
     # generate terrain rasters
-    f.terrain(
-      res_grid = 5,
-      path_terrain = paste0(dir_output_list[4], "/terrain"),
-      path_dtm = paste0(dir_output_list[2], "/dtm.tif"),
-      path_L3 = dir_output_list[3]
-      )
+    
+    
+    # if the terrain raster has not been written yet
+    if (length(list.files(paste0(dir_output_list[4], "/terrain"))) == 0) { 
+    
+      f.terrain(
+        res_grid = 5,
+        path_terrain = paste0(dir_output_list[4], "/terrain"),
+        path_dtm = paste0(dir_output_list[2], "/dtm.tif"),
+        path_L3 = dir_output_list[3]
+        )
+    }
 
 
   # ------------------------------------------------------------------------------

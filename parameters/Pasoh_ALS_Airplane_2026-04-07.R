@@ -33,9 +33,9 @@ dir_output_sync = paste0(site, "/", type, "/", platform, "_", date, "/_03_output
 # currently, for MAAP, these are MOUNT paths not L3 paths
 path_quadrats = #NULL
   c(
-  "my-team-buckets/nasa-maap-geotrees/Pasoh/PDA/2016-08-15/v1/v0-1/L3/Pasoh_PDA_2016-08-15_v1_v0-1_L3_quad.gpkg",
-  "my-team-buckets/nasa-maap-geotrees/Pasoh/PDA/2016-08-15/v2/v0-1/L3/Pasoh_PDA_2016-08-15_v2_v0-1_L3_quad.gpkg",
-  "my-team-buckets/nasa-maap-geotrees/Pasoh/PDA/2016-08-15/v3/v0-1/L3/Pasoh_PDA_2016-08-15_v3_v0-1_L3_quad.gpkg"
+  "my-team-buckets/nasa-maap-geotrees/Pasoh/PDA/2016-08-15/v1/v0-1/L3/Pasoh_PDA_2016-08-15_v1_v0-1_L3_quad_shifted.gpkg",
+  # "my-team-buckets/nasa-maap-geotrees/Pasoh/PDA/2016-08-15/v2/v0-1/L3/Pasoh_PDA_2016-08-15_v2_v0-1_L3_quad.gpkg",
+  "my-team-buckets/nasa-maap-geotrees/Pasoh/PDA/2016-08-15/v3/v0-1/L3/Pasoh_PDA_2016-08-15_v3_v0-1_L3_quad_shifted.gpkg"
   
   )
   
@@ -66,7 +66,9 @@ opt_resos = c(50, 100)
 # option, the attributes to read in
 opt_attributes = "xyzitanrcwp"
 # option, the attributes to read in
-opt_filter = "-thin_with_voxel .1"
+opt_filter = "-thin_with_voxel .1 
+              -drop_return 0
+              -drop_number_of_returns 0"
 # set the coordinate reference system for the site
 CRS_site = 32648
 # an exisiting reference DTM, if ground points should be classified from a previous terrain classification
