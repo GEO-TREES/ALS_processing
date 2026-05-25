@@ -6,15 +6,15 @@ Sys.setenv(
 )
 .libPaths(c(Sys.getenv("R_LIBS_USER"), Sys.getenv("R_LIBS_SITE"), "/opt/R/4.5.1/lib/R/library"))
 
-# library(remotes)
-# remotes::install_github("https://github.com/r-lidar/lasR/tree/devel", force = TRUE)
+library(remotes)
+remotes::install_github("https://github.com/r-lidar/lasR/tree/devel", force = TRUE)
 
 # install.packages("lidR", dependencies = TRUE)
 # install.packages("future")
 # install.packages("tidyterra")
 # install.packages("concaveman")
 # install.packages("MultiscaleDTM")
-# install.packages("paws")
+install.packages("paws")
 
 # load the required packages
 library(tidyverse)

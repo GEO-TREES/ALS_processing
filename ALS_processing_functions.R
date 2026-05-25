@@ -412,8 +412,8 @@ f.quality_scan = function(path_quality_scan,
                           opt_filter) {
 
 
-  # write LAX files if they don't exist
-  exec(write_lax(), on = path_02_input)
+  # # write LAX files if they don't exist
+  # exec(write_lax(), on = path_02_input)
 
   # read in the input files as a LAScatalog
   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
@@ -693,6 +693,8 @@ f.classify = function(
   dtm = RUN$rasterize %>% 
     terra::crop(quality_scan_mask, 
                 mask = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(dtm, "dtm")
   # write the raster to the _L2 folder
   writeRaster(dtm,
               filename =  path_dtm,
@@ -702,6 +704,8 @@ f.classify = function(
   dsm_highest = RUN$rasterize.1 %>% 
     terra::crop(quality_scan_mask, 
                 mask = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(dsm_highest, "dsm_highest")
   # write the raster to the _L2 folder
   writeRaster(dsm_highest,
               filename =  path_dsm_highest,
@@ -710,6 +714,8 @@ f.classify = function(
   dsm_tin = RUN$rasterize.2 %>% 
     terra::crop(quality_scan_mask, 
                 mask = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(dsm_tin, "dsm_tin")
   # write the raster to the _L2 folder
   writeRaster(dsm_tin,
               filename =  path_dsm_tin,
@@ -718,6 +724,8 @@ f.classify = function(
   dsm_lspikefree = RUN$spikefree %>% 
     terra::crop(quality_scan_mask, 
                 mask = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(dsm_lspikefree, "dsm_lspikefree")
   # write the raster to the _L2 folder
   writeRaster(dsm_lspikefree, 
               filename =  path_dsm_lspikefree,
@@ -726,6 +734,8 @@ f.classify = function(
   # chm_highest.tif; the maximum normalized Z value (HAG) in each cell
   chm_highest = (dsm_tin - dtm) %>% 
     terra::clamp(lower = 0, values = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(chm_highest, "chm_highest")
   # write the raster to the _L2 folder
   writeRaster(chm_highest, 
               filename =  path_chm_highest,
@@ -734,6 +744,8 @@ f.classify = function(
   # chm_tin; triangulation of 1st-return HAG values in each cell
   chm_tin = (dsm_tin - dtm) %>% 
     terra::clamp(lower = 0, values = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(chm_tin, "chm_tin")
   # write the raster to the _L2 folder
   writeRaster(chm_tin, 
               filename = path_chm_tin,
@@ -742,6 +754,8 @@ f.classify = function(
   # chm_lspikefree.tif; triangulation of HAG from spike-free algorithm
   chm_lspikefree = (dsm_lspikefree - dtm) %>% 
     terra::clamp(lower = 0, values = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(chm_lspikefree, "chm_lspikefree")
   # write the raster to the _L2 folder
   writeRaster(chm_lspikefree, 
               filename =  path_chm_lspikefree,
@@ -1045,7 +1059,7 @@ f.quadrats = function(
     path_metrics_quadrats
     ) {
   
-  read_plot_polygons = function(x) {
+  read_quadrats = function(x) {
     sf::read_sf(x) %>%
       sf::st_transform(crs = CRS_site)
   }
@@ -1102,11 +1116,11 @@ f.quadrats = function(
   # if the quadrat points clouds do not exist yet
   if (length(list.files(path_L1_quadrats)) == 0){
     
-    for (j in seq_along(resos)) {
+    for (k in seq_along(resos)) {
       
-      reso = resos[j]
+      reso = resos[k]
       
-      quadrats_j = quadrats %>%  
+      quadrats_k = quadrats %>%  
         # only quadrats of the current resolution
         filter(quadrat_dim_x_m == reso) %>% 
         # only quadrats within the subsite
@@ -1114,7 +1128,7 @@ f.quadrats = function(
         dplyr::arrange(Quadrat_name)
       
       # if there are quadrats to clip at this subsite
-      if (nrow(quadrats_j) > 0) {
+      if (nrow(quadrats_k) > 0) {
         
         future::plan(multisession, workers = opt_cores)
         
@@ -1130,7 +1144,7 @@ f.quadrats = function(
         opt_output_files(CTG) = paste0(path_L1_quadrats, "/{Quadrat_name}_", reso, "m")
         
         # clip the point cloud by quadrat
-        lidR::clip_roi(CTG, quadrats_j) 
+        lidR::clip_roi(CTG, quadrats_k) 
         
         # ~~~ METRICS
         # read in the tiles that intersect with the quadrats
@@ -1140,7 +1154,7 @@ f.quadrats = function(
         # produce the metrics
         # point cloud metrics
         metrics_vox = lidR::plot_metrics(CTG,
-                                         geometry = quadrats_j,
+                                         geometry = quadrats_k,
                                          ~metrics_canopy(z = HAG, z0 = 0, type = "las")) %>%
           # rename the metric column names to specify voxelized points
           rename_with(.cols = c(pzabove2, pzabove5, pzabove10, vci), ~ paste0(.x, "_vox"))
@@ -1149,9 +1163,9 @@ f.quadrats = function(
         chm_names = metrics_canopy(z = NULL, z0 = NULL, type = "chm_names")
         
         # CHM metrics
-        metrics_chm = terra::extract(chm, terra::vect(quadrats_j), fun = metrics_canopy, type = "chm", bind = TRUE) |> 
+        metrics_chm = terra::extract(chm, terra::vect(quadrats_k), fun = metrics_canopy, type = "chm", bind = TRUE) |> 
           as.data.frame() %>% 
-          rename_with(.cols = dplyr::contains("dsm_lspikefree"), ~paste(chm_names)) 
+          rename_with(.cols = dplyr::contains("chm_lspikefree"), ~paste(chm_names)) 
         
         metrics_canopy_quadrats = metrics_vox %>% 
           dplyr::left_join(metrics_chm) %>% 
