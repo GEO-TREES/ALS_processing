@@ -6,15 +6,15 @@ Sys.setenv(
 )
 .libPaths(c(Sys.getenv("R_LIBS_USER"), Sys.getenv("R_LIBS_SITE"), "/opt/R/4.5.1/lib/R/library"))
 
-library(remotes)
-remotes::install_github("https://github.com/r-lidar/lasR/tree/devel", force = TRUE)
+# library(remotes)
+# remotes::install_github("https://github.com/r-lidar/lasR/", force = TRUE)
 
 # install.packages("lidR", dependencies = TRUE)
 # install.packages("future")
 # install.packages("tidyterra")
 # install.packages("concaveman")
 # install.packages("MultiscaleDTM")
-install.packages("paws")
+# install.packages("paws")
 
 # load the required packages
 library(tidyverse)
@@ -36,11 +36,13 @@ source("./ALS_processing/ALS_processing_functions.R")
 
 # load the acquisition-specific processing parameters 
 
+source("./ALS_processing/parameters/Amacayacu_ALS_Airplane_2025-03-28.R")
+
 # source("./ALS_processing/parameters/Pasoh_ALS_Airplane_2026-04-07.R")
+# source("./ALS_processing/parameters/PanamaCanal_ALS_Helicopter_2023-05-27.R")
 
 # source("./ALS_processing/parameters/Wanang_ALS_Helicopter_2025-10-17.R")
-source("./ALS_processing/parameters/PanamaCanal_ALS_Helicopter_2023-05-27.R")
-# source("./ALS_processing/parameters/Amacayacu_ALS_Airplane_2025-03-28.R")
+
 
 
 # run the workflow for each subsite
@@ -176,6 +178,7 @@ for (i in seq_along(subsites)) {
     
       f.outline(
         path_outline_localCRS = paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg"),
+        path_outline_WGS84 = paste0(dir_output, "/", subsite, "/outline_WGS84.gpkg"),
         path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif")
         )
     }
@@ -297,6 +300,7 @@ for (i in seq_along(subsites)) {
       path_quadrats = path_quadrats,
       CRS_site = CRS_site,
       path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif"),
+      path_masks = paste0(dir_output_list[2], "/masks.tif"),
       path_outline = paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg"),
       path_L1_plots = paste0(dir_output, "/", subsite, "/_L1/plots"),
       path_L1_tiles = paste0(dir_output, "/", subsite, "/_L1/tiles"),

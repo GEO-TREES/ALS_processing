@@ -45,7 +45,7 @@ path_quadrats = #NULL
 # user-defined options for automatic processing 
 
 # option, the number of cores to run in parallel processing
-opt_cores = 12
+opt_cores = 10
 # option, whether to write the normalized points (the main files will contain height-above-ground as a separate attribute)
 opt_normalized = TRUE
 # option, the name of the scan angle column to use, sometimes ScanAngle, sometimes ScanAngleRank

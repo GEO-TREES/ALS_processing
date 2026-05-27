@@ -422,9 +422,9 @@ f.quality_scan = function(path_quality_scan,
   # set the coordinate reference system
   lidR::st_crs(CTG) = CRS_site
 
-  # set the chunk size to something memory safe
-  opt_chunk_size(CTG) = opt_chunk
-  opt_chunk_buffer(CTG) = opt_res
+  # # set the chunk size to something memory safe
+  # opt_chunk_size(CTG) = opt_chunk
+  # opt_chunk_buffer(CTG) = opt_res
   opt_select(CTG) = "xyzanr"
   opt_filter(CTG) = opt_filter
 
@@ -433,7 +433,7 @@ f.quality_scan = function(path_quality_scan,
 
   # generate the metrics for each subset of points
   m = suppressWarnings(
-    lidR::grid_metrics(CTG,
+    lidR::pixel_metrics(CTG,
                        ~metrics_scan_quality(z = Z,
                                              a = get(opt_scan),
                                              rn = ReturnNumber,
@@ -441,9 +441,10 @@ f.quality_scan = function(path_quality_scan,
                                              #Classification = Classification,
                                              res = opt_res),
                        res = opt_res)
-  ) |>
-    # convert to a spatraster; grid_metrics returns a rasterstack from the raster package; names won't be written correctly to TIF format
-    terra::rast()
+  ) 
+  # |>
+  #   # convert to a spatraster; grid_metrics returns a rasterstack from the raster package; names won't be written correctly to TIF format
+  #   terra::rast()
 
   # define a circular window with a 15 m radius
   window = terra::focalMat(m,
@@ -475,6 +476,7 @@ f.quality_scan = function(path_quality_scan,
 # produce the outline of the acquisition, as a gpkg ############################
 f.outline = function(
     path_outline_localCRS,
+    path_outline_WGS84,
     path_quality_scan
 ) {
     
@@ -496,12 +498,13 @@ f.outline = function(
   #   # convert to an sf object
   #   sf::st_as_sf()
   
-  outline = quality_scan$d_points %>%
-    # round values up
-    ceiling() %>% 
+  # outline of areas with at least 4 pulses per m2
+  outline_localCRS = quality_scan$d_1st %>%
+    # # round values up
+    # ceiling() %>%
     # all non-zero values to 1
-    terra::clamp(lower = 1, values = FALSE) %>% 
-    terra::clamp(upper = 1, values = TRUE)  %>%
+    terra::clamp(lower = 4, values = FALSE) %>% 
+    terra::clamp(upper = 4, values = TRUE)  %>%
     # convert to polygons
     terra::as.polygons(aggregate = TRUE) %>% 
     # convert to sf
@@ -511,8 +514,16 @@ f.outline = function(
     sf::st_cast("MULTIPOLYGON")
   
   # save the GPKG of the study area
-  sf::st_write(obj = outline,
+  sf::st_write(obj = outline_localCRS,
                dsn = path_outline_localCRS,
+               delete_dsn = TRUE)
+  
+  outline_WGS84 = outline_localCRS %>% 
+    st_transform(crs = 4326)
+  
+  # save the GPKG of the study area
+  sf::st_write(obj = outline_WGS84,
+               dsn = path_outline_WGS84,
                delete_dsn = TRUE)
   }
 
@@ -579,14 +590,26 @@ f.classify = function(
     path_chm_lspikefree
 ) {
   
+  # reset or keep provider's noise classification
+  if (opt_reset_noise == TRUE) {
+    NOISE = 
+      # reset provider's classification to 1
+      lasR::edit_attribute(filter = "Classification %in% 7 18", attribute = "Classification", value = 1)
+    } else {
+    NOISE = 
+      # set provider's noise classification to class 18 (high noise)
+      edit_attribute(filter = "Classification %in% 7 18", attribute = "Classification", value = 18)
+  }
+  
   PIPELINE = lasR::reader_las(filter = opt_filter) + 
     
     lasR::set_crs(CRS_site) +
     
-    # lasR::delete_points(filter = c("ReturnNumber < 1", "NumberOfReturns < 1")) +
+    # either keep provider's noise classification or reset it to class 1
+    NOISE +
     
     # reset points not classified as water or built environment
-    lasR::edit_attribute(filter = lasR::drop_class(c(6, 9, 10, 11, 12, 13, 14, 15, 16, 17)),
+    lasR::edit_attribute(filter = lasR::drop_class(c(6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)),
                          attribute = "Classification", 
                          value = 1) +
     
@@ -598,12 +621,12 @@ f.classify = function(
     # classify points as noise if there are fewer than 100 points within their 27 adjacent
     # thin slice voxels; this filter is for persistent, dense, high and belowground noise.
     # classify as 19 because two subsequent noise classification steps produce empty tiles in lasR
-    lasR::classify_with_ivf(res = c(24, 24, 2), n = 100L, class = 19L) +
+    lasR::classify_with_ivf(res = c(24, 24, 2), n = 100L, class = 18L) +
     
     # classify points as noise with the statistical outlier filter
-    lasR::classify_with_sor(k = 60, m = 12, class = 18L) +
+    lasR::classify_with_sor(k = 48, m = 12, class = 18L) +
     
-    # change class 19 to class 18 (high noise)
+    # change class 19 (provider's noise classification) to class 18 (high noise)
     edit_attribute(filter = "Classification == 19", attribute = "Classification", value = 18) +
     
     # classify ground returns with the progressive TIN densification
@@ -632,8 +655,6 @@ f.classify = function(
     lasR::dtm(res = 1
     ) +
     
-    lasR::delete_noise() +
-    
     # dsm_highest.tif; the maximum Z value in each cell
     lasR::rasterize(res = 1,
                     operators = "max",
@@ -641,14 +662,12 @@ f.classify = function(
     ) +
     
     # generate a triangulation of ground points within the limits
-    (tri = lasR::triangulate(filter = c(lasR::keep_first(), lasR::drop_noise()),
-                             max_edge = 15)) +
+    (tri = lasR::triangulate(filter = c(lasR::keep_first(), lasR::drop_noise()))) +
     
     # dsm_tin.tif; the maximum Z value in each cell
     lasR::rasterize(1,
                     operators = tri
                     ) +
-    
     
     # dsm_lspikefree.tif: triangulation of Z values from spike-free algorithm
     lasR::spikefree(
@@ -682,7 +701,7 @@ f.classify = function(
   # run the pipeline         
   RUN = lasR::exec(PIPELINE,
                    on = CTG,
-                   ncores = lasR::concurrent_files(opt_cores),
+                   ncores = opt_cores,
                    progress = TRUE)
   
   # read in the scan quality raster, retain pixels with local pulse density >= 2
@@ -922,7 +941,7 @@ f.canopy = function(
     lidR::opt_chunk_buffer(CTG) = reso
     
     # generate some metrics from the point cloud
-    metrics_vox = lidR::grid_metrics(CTG, ~metrics_canopy(z = HAG, z0 = 0, type = "las"), res = reso) %>% 
+    metrics_vox = lidR::pixel_metrics(CTG, ~metrics_canopy(z = HAG, z0 = 0, type = "las"), res = reso) %>% 
       terra::rast()
     names(metrics_vox) = paste0(names(metrics_vox), "_vox")
     
@@ -940,7 +959,8 @@ f.canopy = function(
     # because the names don't transfer with the aggregate function, produce the names separately
     names(metrics_chm) = metrics_canopy(z = NULL, z0 = NULL, type = "chm_names")
     
-    metrics_mask = terra::aggregate(mask_use, fact = reso, fun = max)
+    # the proportion of pixels masked
+    metrics_mask = terra::aggregate(mask_use, fact = reso, fun = mean)
     names(metrics_mask) = "mask_combined"
     
     m = c(metrics_chm, metrics_vox, metrics_mask)
@@ -949,9 +969,10 @@ f.canopy = function(
     terra::writeRaster(m, filename = paste0(path_L3, "/metrics_canopy_", reso, "m.tif"),
                                overwrite = TRUE)
     
-    # outline of the usable (unmasked) pixels of the canopy metrics raster
+    # outline of the usable pixels of the canopy metrics raster
+    # pixels where the area masked is < 1 %
     outline_metrics = m$mask_combined %>%
-      tidyterra::filter(mask_combined == 0) %>% 
+      tidyterra::filter(mask_combined < .01) %>% 
       # convert to polygons
       terra::as.polygons(aggregate = TRUE) |>
       # convert to sf
@@ -1052,6 +1073,7 @@ f.quadrats = function(
     path_quadrats,
     CRS_site,
     path_chm_lspikefree,
+    path_masks,
     path_outline,
     path_L1_plots,
     path_L1_tiles,
@@ -1082,6 +1104,10 @@ f.quadrats = function(
   
   # load in the clean CHM
   chm = rast(path_chm_lspikefree)
+  
+  # load in the mask_combined layer
+  mask_combined = rast(path_masks,
+                       lyrs = "mask_combined")
   
   # the outline of the subsite
   outline = read_sf(path_outline)
@@ -1167,8 +1193,13 @@ f.quadrats = function(
           as.data.frame() %>% 
           rename_with(.cols = dplyr::contains("chm_lspikefree"), ~paste(chm_names)) 
         
+        # CHM metrics
+        metrics_mask = terra::extract(mask_combined, terra::vect(quadrats_k), fun = mean, bind = TRUE) |> 
+          as.data.frame()
+        
         metrics_canopy_quadrats = metrics_vox %>% 
           dplyr::left_join(metrics_chm) %>% 
+          dplyr::left_join(metrics_mask) %>% 
           # move the columns to be in the standard order
           dplyr::relocate(dplyr::all_of(chm_names), .before = pzabove2_vox)
         
