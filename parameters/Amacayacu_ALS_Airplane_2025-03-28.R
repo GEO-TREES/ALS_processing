@@ -52,7 +52,7 @@ opt_cores = 12
 # # option, whether to write the normalized points (the main files will contain height-above-ground as a separate attribute)
 # opt_normalized = TRUE
 # option, the name of the scan angle column to use, sometimes ScanAngle, sometimes ScanAngleRank
-opt_scan = "ScanAngleRank"
+opt_scan = "ScanAngle"
 # option, the 'angle' parameter for the PTD algorithm; 
 # 20 for gentle or flat terrain, 30 for moderate terrain, 40 for extremely steep terrain
 opt_slope = 25

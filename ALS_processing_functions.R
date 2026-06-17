@@ -429,7 +429,7 @@ f.quality_scan = function(path_quality_scan,
   opt_filter(CTG) = opt_filter
 
   # run in parallel
-  plan(multisession, workers = opt_cores)
+  future::plan(multisession, workers = opt_cores)
 
   # generate the metrics for each subset of points
   m = suppressWarnings(
@@ -445,7 +445,7 @@ f.quality_scan = function(path_quality_scan,
   # |>
   #   # convert to a spatraster; grid_metrics returns a rasterstack from the raster package; names won't be written correctly to TIF format
   #   terra::rast()
-
+  
   # define a circular window with a 15 m radius
   window = terra::focalMat(m,
                            d = 15,
@@ -691,12 +691,12 @@ f.classify = function(
   # drop empty chunks
   CTG = CTG[CTG$Number.of.point.records > 0]
 
-  # chunk size
-  opt_chunk_size(CTG) = opt_chunk
-  # read in only classification and scan angle
-  opt_select(CTG) = opt_attributes
-  # buffer size
-  opt_chunk_buffer(CTG) = 25
+  # # chunk size
+  # opt_chunk_size(CTG) = opt_chunk
+  # # read in only selected attributes
+  # opt_select(CTG) = opt_attributes
+  # # buffer size
+  # opt_chunk_buffer(CTG) = 25
   
   # run the pipeline         
   RUN = lasR::exec(PIPELINE,

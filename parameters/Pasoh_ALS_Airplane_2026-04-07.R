@@ -69,6 +69,8 @@ opt_attributes = "xyzitanrcwp"
 opt_filter = "-thin_with_voxel .1 
               -drop_return 0
               -drop_number_of_returns 0"
+# option, whether to reset the provider's noise classification and reclassify noise
+opt_reset_noise = FALSE
 # set the coordinate reference system for the site
 CRS_site = 32648
 # an exisiting reference DTM, if ground points should be classified from a previous terrain classification
