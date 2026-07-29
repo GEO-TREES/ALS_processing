@@ -37,13 +37,13 @@ source("./ALS_processing/ALS_processing_functions.R")
 # load the acquisition-specific processing parameters 
 
 # processed:
-# source("./ALS_processing/parameters/Amacayacu_ALS_Airplane_2025-03-28.R")
+source("./ALS_processing/parameters/Amacayacu_ALS_Airplane_2025-03-28.R")
 # source("./ALS_processing/parameters/Pasoh_ALS_Airplane_2026-04-07.R")
 # source("./ALS_processing/parameters/Wanang_ALS_Helicopter_2025-10-17.R")
 # source("./ALS_processing/parameters/Misiones_ALS_Airplane_2025-02-05.R")
 # source("./ALS_processing/parameters/Mpala_ALS_Airplane_2025-02-23.R")
 # source("./ALS_processing/parameters/PanamaCanal_ALS_Helicopter_2023-05-27.R")
-source("./ALS_processing/parameters/Paracou_ALS_Airplane_2019-11-15.R")
+# source("./ALS_processing/parameters/Paracou_ALS_Airplane_2019-11-15.R")
 
 
 # unprocessed
@@ -155,7 +155,7 @@ for (i in seq_along(subsites)) {
   if (opt_s3 == TRUE) {
     path_02_input = paste0(dir_input_tmp, subsite)
   } else {
-    path_02_input = paste0(dir_input, subsite)
+    path_02_input = paste0(dir_input)
   }
   
     #---------------------------------------------------------------------------

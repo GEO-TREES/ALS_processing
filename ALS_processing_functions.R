@@ -219,9 +219,16 @@ metrics_canopy = function (z, z0 = 0, type = "las")
     
   } else {
     
+    pzabove2 = NA_real_
+    pzabove5 = NA_real_
+    pzabove10 = NA_real_
+    # pzabovemean = NA_real_
+    vci = NA_real_
+    
     # metrics to be produced from the point cloud
     
     zmax = max(z)
+    zmean = mean(z)
     
     # within a pixel, lidR::entropy returns VCI, as it is normalized to the local max 
     vci = lidR::entropy(z = z, by = 1, zmax = NULL)
@@ -236,7 +243,12 @@ metrics_canopy = function (z, z0 = 0, type = "las")
     )
     names(m_pzabovex) <- paste0("pzabove", threshold)
     
+    # # canopy cover above the mean
+    # pzabovemean = lidR:::fast_countover(z, zmean)/zn * 100
+    # names(pzabovemean) = "pzabovemean"
+    
     m = c(m_pzabovex, 
+          # pzabovemean,
           vci
     )
     
@@ -941,8 +953,7 @@ f.canopy = function(
     lidR::opt_chunk_buffer(CTG) = reso
     
     # generate some metrics from the point cloud
-    metrics_vox = lidR::pixel_metrics(CTG, ~metrics_canopy(z = HAG, z0 = 0, type = "las"), res = reso) %>% 
-      terra::rast()
+    metrics_vox = lidR::pixel_metrics(CTG, ~metrics_canopy(z = HAG, z0 = 0, type = "las"), res = reso) 
     names(metrics_vox) = paste0(names(metrics_vox), "_vox")
     
     # match the extent of the chm to the metrics layer
@@ -1118,7 +1129,7 @@ f.quadrats = function(
     dplyr::arrange(Plot_name)
   
   # ~~~ PLOTS
-  # if the quadrat points clouds do not exist yet
+  # if the plot points clouds do not exist yet
   if (length(list.files(path_L1_plots)) == 0){
     
     # if there are quadrats to clip at this subsite
@@ -1139,22 +1150,20 @@ f.quadrats = function(
   }
   
   # ~~~ QUADRATS
-  # if the quadrat points clouds do not exist yet
-  if (length(list.files(path_L1_quadrats)) == 0){
+  
+  for (k in seq_along(resos)) {
     
-    for (k in seq_along(resos)) {
-      
-      reso = resos[k]
-      
-      quadrats_k = quadrats %>%  
-        # only quadrats of the current resolution
-        filter(quadrat_dim_x_m == reso) %>% 
-        # only quadrats within the subsite
-        st_intersection(outline) %>% 
-        dplyr::arrange(Quadrat_name)
-      
-      # if there are quadrats to clip at this subsite
-      if (nrow(quadrats_k) > 0) {
+    reso = resos[k]
+    
+    quadrats_k = quadrats %>%  
+      # only quadrats of the current resolution
+      filter(quadrat_dim_x_m == reso) %>% 
+      # only quadrats within the subsite
+      st_intersection(outline) %>% 
+      dplyr::arrange(Quadrat_name)
+    
+    # if the quadrat points clouds do not exist yet
+    if (length(list.files(path_L1_quadrats)) == 0 & nrow(quadrats_k) > 0) {
         
         future::plan(multisession, workers = opt_cores)
         
@@ -1171,7 +1180,10 @@ f.quadrats = function(
         
         # clip the point cloud by quadrat
         lidR::clip_roi(CTG, quadrats_k) 
-        
+      }
+    
+    # produce the metrics if they haven't been produced yet
+    if (!(file.exists(paste0(path_metrics_quadrats, "/metrics_canopy_quadrats_", reso, "m.gpkg"))) & nrow(quadrats_k) > 0) {
         # ~~~ METRICS
         # read in the tiles that intersect with the quadrats
         CTG = lidR::readLAScatalog(path_L1_quadrats) %>% 
@@ -1211,6 +1223,5 @@ f.quadrats = function(
       }
     }
   }
-}
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

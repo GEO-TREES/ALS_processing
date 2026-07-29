@@ -1,16 +1,17 @@
 
 # STAGE 3
 
-# temporary fix for Rstudio
-Sys.setenv(
-  R_LIBS_USER = "/srv/rlibs",
-  R_LIBS_SITE = "/opt/R/4.5.1/lib/R/site-library"
-)
-.libPaths(c(Sys.getenv("R_LIBS_USER"), Sys.getenv("R_LIBS_SITE"), "/opt/R/4.5.1/lib/R/library"))
+# # temporary fix for Rstudio
+# Sys.setenv(
+#   R_LIBS_USER = "/srv/rlibs",
+#   R_LIBS_SITE = "/opt/R/4.5.1/lib/R/site-library"
+# )
+# .libPaths(c(Sys.getenv("R_LIBS_USER"), Sys.getenv("R_LIBS_SITE"), "/opt/R/4.5.1/lib/R/library"))
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 # install.packages("RStoolbox")
+# install.packages("minpack.lm")
 
 # load the required packages
 library(tidyverse)
@@ -22,6 +23,8 @@ library(modelr)
 library(purrr)
 library(viridisLite)
 library(RStoolbox)
+library(minpack.lm)
+
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # DIRECTORY STRUCTURE: user-defined dataset name, input and output directories
@@ -40,7 +43,7 @@ date = "2025-03-28"
 subsites = c("Amacayacu")
 
 # dir_input: The location of the input LAS or LAZ files to be processed. For AWS buckets, this is an s3 path. 
-dir_input = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_03_output_TEST")
+dir_input = paste0("my-team-buckets/nasa-maap-geotrees/", site, "/", type, "/", platform, "_", date, "/_03_output")
 
 # base pathname for the output directory
 dir_output = paste0("./AGBD_output/", site, "_TEST/AGBD") 
@@ -103,7 +106,7 @@ reso = 50
 for (i in seq_along(subsites)) {
   
   # the quadrats and quadrat canopy metrics from the ALS workflow
-  dir_path = paste0(dir_input, "/", subsites[i], "/_L3/metrics_canopy_quadrats.gpkg")
+  dir_path = paste0(dir_input, "/", subsites[i], "/_L3/metrics_canopy_quadrats_", reso, "m.gpkg")
   
   metrics_quadrats_i = sf::read_sf(dir_path) %>% 
     # 50 x 50 only
@@ -122,7 +125,7 @@ for (i in seq_along(subsites)) {
   
   metrics_raster_i = rast(dir_path) %>% 
     terra::as.data.frame(xy = TRUE) %>% 
-    dplyr::filter(mask_combined == 0) %>% 
+    # dplyr::filter(mask_combined < .1) %>% 
     dplyr::mutate(subsite = subsites[i])
   
   # bind each subsite's gridded metrics together to form the dataset for modeling
@@ -138,24 +141,67 @@ for (i in seq_along(subsites)) {
 # resos = quadrats$Quadrat_dim_x %>% factor() %>% levels()
 
 
-# temporary fix until BIOMASS R has fixed multiplication issue
-metrics_quadrats = metrics_quadrats %>% 
-  mutate(AGBD_stand_estimate = AGBD_stand_estimate * 1000,
-         AGBD_stand_uncertainty = AGBD_stand_uncertainty * 1000)
+# temporary read Andres' metrics
+metrics_quadrats = read_sf("crown_biomass/_03_output/Amacayacu/_L3/metrics_canopy_quadrats_Andres_50m.gpkg") 
 
+
+# m = metrics_quadrats %>% 
+#   tidyr::pivot_longer(c(zmean_chm, zq99_chm, pzabove2_vox), names_to = "metric", values_to = "value") %>% 
+#   group_by(metric) %>%
+#   nest() %>%
+#   # multiple models to compare
+#   mutate(linear = purrr::map(data, 
+#                              ~lm(AGBD_stand_estimate ~ value,
+#                                  data = .)),
+#          # quadratic = purrr::map(data, 
+#          #                      ~lm(var_group ~ pred_group + I(pred_group^2),
+#          #                     data = .)),
+#          # logarithmic = purrr::map(data, 
+#          #                      ~lm(var_group ~ pred_group + log(pred_group),
+#          #                     data = .))#,
+#          power = purrr::map(data, 
+#                             ~nlsLM(AGBD_stand_estimate ~ a1 * (value)^b1, 
+#                                  start = list(a1 = 10, b1 = 1), 
+#                                  control = nls.control(maxiter = 10000),
+#                                  data = .))) %>% 
+#   pivot_longer(linear:power, names_to = "group_model_name", values_to = "group_model") %>%
+#   mutate(train = map2(data, group_model, ~modelr::add_predictions(.x, .y))) %>% 
+#   unnest(train) %>% 
+#   select(-data)
+#   # # extract the AIC for each model
+#   # mutate(glanced = map(group_model, glance)) %>%
+#   # mutate(AIC = map(glanced, select, AIC)) %>%
+#   # unnest(AIC) %>%
+#   # # for each AGB model, choose the variance model with the lowest AIC
+#   # mutate(best_model = if_else(AIC == min(AIC), 1, 0)) 
 
 ################################################################################
 
+# 
+# m %>% 
+#   # tidyr::pivot_longer(c(zmean_chm, zq99_chm, pzabove2_vox), names_to = "metric", values_to = "value") %>% 
+#   ggplot(aes(y = AGBD_stand_uncertainty, x = AGBD_stand_estimate)) + 
+#   geom_point(color = "steelblue2", size = 3, alpha = .9) +
+#   # geom_line(aes(x = value, y = pred),
+#   #             color = "red") +
+#   theme_bw() 
+
 metrics_quadrats %>% 
-  tidyr::pivot_longer(c(zmean_chm, pzabove2_vox), names_to = "metric", values_to = "value") %>% 
-  ggplot(aes(x = value, y = AGBD_stand_estimate)) + 
+  ggplot(aes(x = AGBD_stand_estimate, y = AGB_chave2)) + 
   geom_point(color = "steelblue2", size = 3, alpha = .9) +
-  geom_smooth(method = "nls", 
-              formula = y ~ a * x^b, 
-              method.args = list(start = list(a = 1, b = 1)), 
-              se = FALSE, 
-              color = "red") +
+  geom_abline(slope = 1, color = "red3") +
+  theme_bw() 
+
+metrics_quadrats %>% 
+  tidyr::pivot_longer(c("AGBD_stand_estimate", "AGB_chave2", "AGB_crown"), names_to = "metric", values_to = "value") %>%
+  ggplot(aes(x = zmean_chm, y = value)) + 
+  geom_point(color = "steelblue2", size = 3, alpha = .9) +
+  scale_x_log10() +
+  scale_y_log10() +
+  # geom_line(aes(x = value, y = pred),
+  #             color = "red") +
   theme_bw() +
+  theme(aspect.ratio = 1) +
   facet_grid(. ~ metric,
              scales = "free_x")
 
@@ -169,7 +215,7 @@ metrics_quadrats %>%
 metrics_raster_cv = metrics_raster %>% 
   # dplyr::select(x, y, site, subsite,
   #               zmean_chm, zq99.canopy.vox, zvar.canopy.vox, pzabove2_vox, lad_cv.aboveground.vox) %>%
-  tidyr::drop_na() %>% 
+  tidyr::drop_na(zmean_chm) %>% 
   tidyr::nest() %>% 
   # label these nested dataframes as pixels
   dplyr::rename("pixels" = "data")
@@ -207,12 +253,17 @@ df_models = df %>%
                                   ~lm(log(AGBD_stand_estimate) ~ 
                                         log(zmean_chm),
                                       data = .)),
-         model_2_coomes = purrr::map(train, 
-                                   ~lm(log(AGBD_stand_estimate) ~ 
-                                         log(zmean_chm) + 
-                                         log(pzabove2_vox),
-                                       data = .))) %>%
-  pivot_longer(model_1_zmean:model_2_coomes, 
+         model_2_crown = purrr::map(train, 
+                                    ~lm(log(AGB_crown) ~ 
+                                          log(zmean_chm),
+                                        data = .))
+         # model_2_coomes = purrr::map(train, 
+         #                           ~lm(log(AGBD_stand_estimate) ~ 
+         #                                 log(zmean_chm) + 
+         #                                 log(pzabove2_vox),
+         #                               data = .))
+         ) %>%
+  pivot_longer(model_1_zmean:model_2_crown, 
                names_to = "model_name", 
                values_to = "model") %>%
   # extract the parameters, for the full models
@@ -223,7 +274,16 @@ df_models = df %>%
          p = tidy %>% map_dbl(function(x) nrow(x))                     
   ) %>%  
   # convert from a resample object to a data frame
-  mutate(train = map(train, ~as.data.frame(.x))) %>%
+  mutate(train = if_else(model_name == "model_1_zmean", 
+                        map(train, ~as.data.frame(.x) %>% 
+                              mutate(AGBD = AGBD_stand_estimate)),
+                        map(train, ~as.data.frame(.x) %>% 
+                              mutate(AGBD = AGB_crown)))) %>%
+  mutate(test = if_else(model_name == "model_1_zmean", 
+                        map(test, ~as.data.frame(.x) %>% 
+                              mutate(AGBD = AGBD_stand_estimate)),
+                         map(test, ~as.data.frame(.x) %>% 
+                               mutate(AGBD = AGB_crown)))) %>%
   # add predictions for each model
   mutate(train = map2(train, model, ~modelr::add_predictions(.x, .y))) %>%
   # add residuals for each model
@@ -235,7 +295,7 @@ df_models = df %>%
                                         p = .y,
                                         SEE = sqrt((sum(resid2)) / (length(resid2) - p)),
                                         pred2 = pred * (exp(SEE^2 / 2)),
-                                        residual = AGBD_stand_estimate - pred2))) %>%
+                                        residual = AGBD - pred2))) %>%
   # extract the SEE for each model, to be applied to the test data
   mutate(SEE = map(train, ~first(.$SEE))) %>%
   # apply each model to the testing data and produce predictions and residuals
@@ -243,7 +303,7 @@ df_models = df %>%
   mutate(test = map2(test, SEE, ~mutate(.x, 
                                         SEE = .y,
                                         pred2 = exp(pred) * (exp(SEE^2 / 2)),
-                                        residual = AGBD_stand_estimate - pred2))) %>%
+                                        residual = AGBD - pred2))) %>%
   # apply each model to the all pixels to generate a prediction and an uncertainty                        
   mutate(pixels = map2(pixels, model, ~modelr::add_predictions(as.data.frame(.x), .y))) %>%
   mutate(pixels = map2(pixels, SEE, ~mutate(.x, 
@@ -274,7 +334,7 @@ models_pixels = df_models %>%
 AGB_mods_eval = models_quadrats %>%
   group_by(type) %>%
   mutate(x_min = min(pred2, na.rm = TRUE),
-         y_max = max(AGBD_stand_estimate, na.rm = TRUE)) %>%
+         y_max = max(AGBD, na.rm = TRUE)) %>%
   group_by(model_name, type) %>%
   summarize(type = first(type),
             model_name = first(model_name),
@@ -295,19 +355,19 @@ AGB_mods_eval = models_quadrats %>%
   filter(type == "MC") %>%
   group_by(Quadrat_name, model_name, type) %>%
   summarize(pred = mean(pred2),
-            AGBD_stand_estimate = mean(AGBD_stand_estimate),
+            AGBD = mean(AGBD),
             pred_min = min(pred2),
             pred_max = max(pred2),
             pred_sd = sd(pred2),
-            subsite = first(subsite),
+            # subsite = first(subsite),
             Plot_name = first(Plot_name)) %>%
-  ggplot(aes(x = pred, y = AGBD_stand_estimate)) +
+  ggplot(aes(x = pred, y = AGBD)) +
   geom_abline(slope = 1, linetype = "dashed", color="red3") +
   geom_point(size = 1.5, 
              aes(color = pred_sd),
              alpha = .5) +
   geom_linerange(alpha = .8,
-                 aes(y = AGBD_stand_estimate, xmin = pred_min, xmax = pred_max, color = pred_sd)) +
+                 aes(y = AGBD, xmin = pred_min, xmax = pred_max, color = pred_sd)) +
   geom_smooth(method = "lm", formula = 'y ~ x', se = FALSE, color = "red3") + 
   geom_text(data = AGB_mods_eval,
             aes(x = x_min,
@@ -356,7 +416,7 @@ subplots_grouped = models_quadrats %>%
   filter(type == "all") %>%
   # for each AGB model, split the observations into 6 groups
   group_by(model_name) %>%
-  mutate(group = cut_number(pred2, n = 6)) %>%
+  mutate(group = cut_number(pred2, n = 5)) %>%
   # summarize these groups into mean AGBD and residual values
   group_by(group, model_name) 
 
@@ -442,13 +502,13 @@ pixels_resid_uncertainty = df_models %>%
   filter(best_model == 1) %>%
   unnest(pixels) %>%
   distinct(x, y, subsite, model_name, pred) %>%
-  rename("residual_uncertainty" = "pred")
+  rename("residual_uncertainty_var" = "pred")
 
 pixels_pred_uncertainty = models_pixels %>%
   filter(type == "MC") %>%
   group_by(x, y, model_name) %>%
-  mutate(prediction_uncertainty = var(pred2)) %>%
-  distinct(x, y, subsite, model_name, prediction_uncertainty)
+  mutate(prediction_uncertainty_var = var(pred2)) %>%
+  distinct(x, y, subsite, model_name, prediction_uncertainty_var)
 
 pixels_AGBD = models_pixels %>%
   # get the AGBD prediction from the model
@@ -460,8 +520,8 @@ pixels_AGBD = models_pixels %>%
   dplyr::group_by(model_name) %>%
   # compute the total variance from both components
   dplyr::mutate(
-    total_uncertainty = residual_uncertainty + prediction_uncertainty, # total variance
-    sigma = sqrt(total_uncertainty), # standard deviation
+    total_uncertainty_var = residual_uncertainty_var + prediction_uncertainty_var, # total variance
+    sigma = sqrt(total_uncertainty_var), # standard deviation
     CI_95_lower = AGBD - (1.96 * sigma), # 95% confidence intervals
     CI_95_upper = AGBD + (1.96 * sigma),
     CI_95 = CI_95_upper - CI_95_lower,
@@ -469,11 +529,15 @@ pixels_AGBD = models_pixels %>%
 
 
 pixels_AGBD_raster = pixels_AGBD %>%
-  filter(model_name == "model_2_coomes") %>%
+  filter(model_name == "model_2_crown") %>%
   ungroup() %>% 
-  dplyr::select(x, y, AGBD, residual_uncertainty:CI_95_percent) %>% 
+  dplyr::select(x, y, zmean_chm, AGBD, residual_uncertainty_var:CI_95, mask_combined) %>% 
   tidyterra::as_spatraster(crs = CRS_site) %>%
   trim()
+
+writeRaster(pixels_AGBD_raster,
+            filename = "crown_biomass/AGBD_Amacayacu.tif", 
+            overwrite = TRUE)
 
 ################################################################################
 
@@ -484,13 +548,22 @@ pixels_AGBD_raster = pixels_AGBD %>%
 pixels_AGBD %>%
   ggplot(aes(x = AGBD, y = CI_95)) +
   geom_point(size = 2, alpha = .5, color = "steelblue3") + 
+  geom_linerange(y = 0, xmin = min())
   theme_bw(base_size = 12) +
   facet_grid(model_name ~ subsite)
 
 ################################################################################
 
-ggR(pixels_AGBD_raster$AGBD,
-    geom_raster = TRUE) +
+r = pixels_AGBD %>%
+  filter(mask_combined < .1) %>% 
+  ungroup() %>% 
+  dplyr::select(x, y, AGBD, model_name) %>%
+  pivot_wider(names_from = "model_name", values_from = "AGBD") %>% 
+  tidyterra::as_spatraster(crs = CRS_site) %>%
+  trim()
+
+ggplot() + 
+  geom_spatraster(data = r) +
   scale_fill_gradientn(colors = viridisLite::viridis(n = 20),
                        na.value = "white",
                        # limits = c(range_AGB),
@@ -503,11 +576,40 @@ ggR(pixels_AGBD_raster$AGBD,
   theme(panel.background = element_rect(fill = "white"),
         panel.grid.major = element_blank(),
         plot.title = element_text(hjust = 0.5)) +
-  guides(fill = guide_colourbar(title.position="top"))
+  guides(fill = guide_colourbar(title.position="top")) +
+  facet_wrap(. ~ lyr)
 
 ################################################################################
 
-ggR(pixels_AGBD_raster$CI_95_percent %>% filter(CI_95_percent <= 200),
+r = pixels_AGBD %>%
+  filter(mask_combined < .1) %>% 
+  ungroup() %>% 
+  dplyr::select(x, y, CI_95, model_name) %>%
+  pivot_wider(names_from = "model_name", values_from = "CI_95") %>% 
+  tidyterra::as_spatraster(crs = CRS_site) %>%
+  trim()
+
+ggplot() + 
+  geom_spatraster(data = r) +
+  scale_fill_gradientn(colors = viridisLite::magma(n = 20),
+                       na.value = "white",
+                       # trans = "log10",
+                       # limits = c(range_AGB),
+                       name = "95CI percent uncertainty (% AGBD)") +
+  scale_x_continuous(expand = expansion(mult = c(.02, .02))) + 
+  scale_y_continuous(expand = expansion(mult = c(.2, .01))) +
+  # ggtitle("Linear regression") +
+  theme_bw(base_size = 12) +
+  theme_map +
+  theme(panel.background = element_rect(fill = "white"),
+        panel.grid.major = element_blank(),
+        plot.title = element_text(hjust = 0.5)) +
+  guides(fill = guide_colourbar(title.position="top")) +
+  facet_wrap(. ~ lyr)
+
+################################################################################
+
+ggR(pixels_AGBD_raster$total_uncertainty_var,
     geom_raster = TRUE) +
   scale_fill_gradientn(colors = viridisLite::magma(n = 20),
                        na.value = "white",

@@ -15,7 +15,9 @@ platform = "Helicopter"
 # date: The date of the acquisition in yyyymmdd format; if acquired over multiple days, the last day.
 date = "2023-05-27"
 # subsite: For sites covering spatially disjunct data acquisitions, the name of the area of spatially continuous data.
-subsites = "AguaSalud"#c("BarroColorado", "AguaSalud", "PanamaPacifico", "ParqueMetropolitano", "SanLorenzo", "SantaRita", "Soberania")
+subsites = #c("AguaSalud",
+             "BarroColorado"
+             # "AguaSalud", "PanamaPacifico", "ParqueMetropolitano", "SanLorenzo", "SantaRita", "Soberania")
 
 # dir_input: The location of the input LAS or LAZ files to be processed. 
 # for AWS buckets, this is an s3 path starting after the bucket name, ending with a slash
