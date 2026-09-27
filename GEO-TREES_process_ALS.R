@@ -37,14 +37,18 @@ source("./ALS_processing/ALS_processing_functions.R")
 # load the acquisition-specific processing parameters 
 
 # processed:
-source("./ALS_processing/parameters/Amacayacu_ALS_Airplane_2025-03-28.R")
+# source("./ALS_processing/parameters/Amacayacu_ALS_Airplane_2025-03-28.R")
 # source("./ALS_processing/parameters/Pasoh_ALS_Airplane_2026-04-07.R")
 # source("./ALS_processing/parameters/Wanang_ALS_Helicopter_2025-10-17.R")
 # source("./ALS_processing/parameters/Misiones_ALS_Airplane_2025-02-05.R")
 # source("./ALS_processing/parameters/Mpala_ALS_Airplane_2025-02-23.R")
 # source("./ALS_processing/parameters/PanamaCanal_ALS_Helicopter_2023-05-27.R")
 # source("./ALS_processing/parameters/Paracou_ALS_Airplane_2019-11-15.R")
-
+# source("./ALS_processing/parameters/Tambopata_ALS_Airplane_2025-11-15.R")
+# source("./ALS_processing/parameters/IlhaDoCardoso_ALS_Airplane_2026-06-30.R")
+# source("./ALS_processing/parameters/Sinharaja_ALS_DroneMultiRotor_2026-07-29.R")
+# source("./ALS_processing/parameters/Dja_ALS_DroneMultiRotor_2025-05-21.R")
+source("./ALS_processing/parameters/Palanan_ALS_Airplane_2026-04-17.R")
 
 # unprocessed
 
@@ -97,7 +101,8 @@ for (i in seq_along(subsites)) {
     # if working with inpout data stored in an s3 bucket on MAAP, copy the files to tmp for processing
     
     # define the temporary input directory 
-    dir_input_tmp = paste0("/tmp/geotrees/", dir_input) #must end in slash
+    dir_input_tmp = #paste0("/tmp/geotrees/", dir_input) #must end in slash
+      paste0("geotrees/", dir_input) #must end in slash
     # # define the subsite-specific input directory
     # dir_input_subsite = paste0(dir_input, "/", subsite)
       
@@ -178,11 +183,11 @@ for (i in seq_along(subsites)) {
     # produce the outline of the acquisition, as a gpkg
     
     # if this raster layer does not yet exist
-    if (!(file.exists(paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg")))) {
+    if (!(file.exists(paste0(dir_output, "/", subsite, "/outline_", subsite, "_localCRS.gpkg")))) {
     
       f.outline(
-        path_outline_localCRS = paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg"),
-        path_outline_WGS84 = paste0(dir_output, "/", subsite, "/outline_WGS84.gpkg"),
+        path_outline_localCRS = paste0(dir_output, "/", subsite, "/outline_", subsite, "_localCRS.gpkg"),
+        path_outline_WGS84 = paste0(dir_output, "/", subsite, "/outline_", subsite, "_WGS84.gpkg"),
         path_quality_scan = paste0(dir_output_list[2], "/quality_scan.tif")
         )
     }
@@ -304,8 +309,9 @@ for (i in seq_along(subsites)) {
       path_quadrats = path_quadrats,
       CRS_site = CRS_site,
       path_chm_lspikefree = paste0(dir_output_list[2], "/chm_lspikefree.tif"),
+      path_terrain_tif = paste0(dir_output_list[4], "/terrain/terrain.tif"),
       path_masks = paste0(dir_output_list[2], "/masks.tif"),
-      path_outline = paste0(dir_output, "/", subsite, "/outline_localCRS.gpkg"),
+      path_outline = paste0(dir_output, "/", subsite, "/outline_", subsite, "_localCRS.gpkg"),
       path_L1_plots = paste0(dir_output, "/", subsite, "/_L1/plots"),
       path_L1_tiles = paste0(dir_output, "/", subsite, "/_L1/tiles"),
       path_L1_quadrats = paste0(dir_output, "/", subsite, "/_L1/quadrats"),

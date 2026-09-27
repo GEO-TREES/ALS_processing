@@ -163,7 +163,7 @@ metrics_canopy = function (z, z0 = 0, type = "las")
   
   # for a canopy threshold, retain only points above the threshold
   if (!is.na(z0)) {
-    z = z[z >= z0] 
+    z = z[z > z0] 
   }
   
   zn = length(z)
@@ -363,20 +363,21 @@ aggregate_metrics_terrain = function(x, reso) {
         aggregate(fact = reso, fun = "mean", na.rm = TRUE)
     names(m_mean) = paste0(names(m_mean), "_mean.dtm")
 
-    m_sd = x |> 
-        aggregate(fact = reso, fun = "sd", na.rm = TRUE)
-    names(m_sd) = paste0(names(m_sd), "_sd.dtm")
-
-    m_min = x |> 
-        aggregate(fact = reso, fun = "min", na.rm = TRUE)
-    names(m_min) = paste0(names(m_min), "_min.dtm")
-
-    m_max = x |> 
-        aggregate(fact = reso, fun = "max", na.rm = TRUE)
-    names(m_max) = paste0(names(m_max), "_max.dtm")
+    # m_sd = x |> 
+    #     aggregate(fact = reso, fun = "sd", na.rm = TRUE)
+    # names(m_sd) = paste0(names(m_sd), "_sd.dtm")
+    # 
+    # m_min = x |> 
+    #     aggregate(fact = reso, fun = "min", na.rm = TRUE)
+    # names(m_min) = paste0(names(m_min), "_min.dtm")
+    # 
+    # m_max = x |> 
+    #     aggregate(fact = reso, fun = "max", na.rm = TRUE)
+    # names(m_max) = paste0(names(m_max), "_max.dtm")
 
     # reorder the columns to go elevation, slope, eastness, northness, TPI, SA
-    m = c(m_mean, m_sd, m_min, m_max) |>    
+    m = c(m_mean#, m_sd, m_min, m_max
+          ) |>    
         relocate(starts_with("SA")) |>
         relocate(starts_with("TPI")) |>
         relocate(starts_with("northness")) |>
@@ -635,15 +636,15 @@ f.classify = function(
     # classify as 19 because two subsequent noise classification steps produce empty tiles in lasR
     lasR::classify_with_ivf(res = c(24, 24, 2), n = 100L, class = 18L) +
     
-    # classify points as noise with the statistical outlier filter
-    lasR::classify_with_sor(k = 48, m = 12, class = 18L) +
+    # # classify points as noise with the statistical outlier filter
+    # lasR::classify_with_sor(k = 48, m = 12, class = 18L) +
     
     # change class 19 (provider's noise classification) to class 18 (high noise)
     edit_attribute(filter = "Classification == 19", attribute = "Classification", value = 18) +
     
     # classify ground returns with the progressive TIN densification
     lasR::classify_with_ptd(
-      res = 30,
+      res = 25,
       angle = opt_slope,
       distance = 2,
       filter = drop_noise(),
@@ -974,7 +975,24 @@ f.canopy = function(
     metrics_mask = terra::aggregate(mask_use, fact = reso, fun = mean)
     names(metrics_mask) = "mask_combined"
     
-    m = c(metrics_chm, metrics_vox, metrics_mask)
+    # calculate the percentage of each grid cell that has CHM values
+    # read in the CHM
+    chm_coverage = chm_use %>%
+      # # add buffer NA to insure no partially covered cells for resampling
+      # terra::crop(metrics_quality, extend = TRUE) %>%
+      # convert to values of 1 or NA
+      clamp(lower=1, upper=1, values=TRUE) %>%
+      terra::ifel(is.na(.), ., 1) |> 
+      # count the non-NA CHM values in each grid cell
+      terra::resample(metrics_chm, method = "sum") %>% 
+      # divide by the total area of each cell to get proportion of cells filled
+      `/`(reso * reso) %>%
+      # multiple by 100 to get percent
+      `*` (100)
+    
+    names(chm_coverage) = "chm_coverage"
+    
+    m = c(metrics_chm, metrics_vox, metrics_mask, chm_coverage)
     
     # save the metrics
     terra::writeRaster(m, filename = paste0(path_L3, "/metrics_canopy_", reso, "m.tif"),
@@ -994,7 +1012,7 @@ f.canopy = function(
     
     # save the GPKG of the study area
     sf::st_write(obj = outline_metrics,
-                 dsn = paste0(path_L3, "/outline_", reso, "m.gpkg"),
+                 dsn = paste0(path_L3, "/outline_", subsite, "_", reso, "m.gpkg"),
                  delete_dsn = TRUE)
   }
   }
@@ -1084,6 +1102,7 @@ f.quadrats = function(
     path_quadrats,
     CRS_site,
     path_chm_lspikefree,
+    path_terrain_tif,
     path_masks,
     path_outline,
     path_L1_plots,
@@ -1115,6 +1134,11 @@ f.quadrats = function(
   
   # load in the clean CHM
   chm = rast(path_chm_lspikefree)
+  
+  # load in the terrain metrics, if they exist
+  if(!is.null(path_terrain_tif)) {
+    terrain = rast(path_terrain_tif)
+  }
   
   # load in the mask_combined layer
   mask_combined = rast(path_masks,
@@ -1205,6 +1229,13 @@ f.quadrats = function(
           as.data.frame() %>% 
           rename_with(.cols = dplyr::contains("chm_lspikefree"), ~paste(chm_names)) 
         
+        # terrain metrics
+        if(!is.null(path_terrain_tif)) {
+          metrics_terrain = terra::extract(terrain, terra::vect(quadrats_k), fun = mean, bind = TRUE) |> 
+            as.data.frame() %>% 
+            rename_with(.cols = c(elevation, slope, eastness, northness, tpi, SA), ~paste0(., "_mean.dtm")) 
+        }
+        
         # CHM metrics
         metrics_mask = terra::extract(mask_combined, terra::vect(quadrats_k), fun = mean, bind = TRUE) |> 
           as.data.frame()
@@ -1214,6 +1245,12 @@ f.quadrats = function(
           dplyr::left_join(metrics_mask) %>% 
           # move the columns to be in the standard order
           dplyr::relocate(dplyr::all_of(chm_names), .before = pzabove2_vox)
+        
+        # if terrain metrics were run, join them
+        if(!is.null(path_terrain_tif)) {
+          metrics_canopy_quadrats = metrics_canopy_quadrats %>% 
+            left_join(metrics_terrain)
+        }
         
         # save the GPKG of the metrics
         sf::st_write(obj = metrics_canopy_quadrats,
