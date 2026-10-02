@@ -21,7 +21,7 @@ library(tidyverse)
 library(future)
 library(sf)
 library(concaveman)
-# library(paws)
+library(paws)
 library(MultiscaleDTM)
 library(lidR)
 library(lasR)
@@ -47,8 +47,8 @@ source("./ALS_processing/ALS_processing_functions.R")
 # source("./ALS_processing/parameters/Tambopata_ALS_Airplane_2025-11-15.R")
 # source("./ALS_processing/parameters/IlhaDoCardoso_ALS_Airplane_2026-06-30.R")
 # source("./ALS_processing/parameters/Sinharaja_ALS_DroneMultiRotor_2026-07-29.R")
-# source("./ALS_processing/parameters/Dja_ALS_DroneMultiRotor_2025-05-21.R")
-source("./ALS_processing/parameters/Palanan_ALS_Airplane_2026-04-17.R")
+source("./ALS_processing/parameters/Dja_ALS_DroneMultiRotor_2025-05-21.R")
+# source("./ALS_processing/parameters/Palanan_ALS_Airplane_2026-04-17.R")
 
 # unprocessed
 
@@ -106,50 +106,53 @@ for (i in seq_along(subsites)) {
     # # define the subsite-specific input directory
     # dir_input_subsite = paste0(dir_input, "/", subsite)
       
-    # a function to list and download s3 files to a local directory
-    download = function(client, item) {
-      # Construct the new key in the destination folder, by replacing dir_input with dir_input_tmp
-      destination_key = sub(dir_input, dir_input_tmp, item)
-      
-      # copy the files to the tmp directory if they don't exist
-      if (!(file.exists(destination_key))) {
-        # download the file
-        client$download_file(Bucket = bucket, Key = item, Filename = destination_key)
+    # and if the _L1 folder is empty
+    if (length(list.files(paste0(dir_output_list[1], "/tiles"))) == 0) {
+    
+      # a function to list and download s3 files to a local directory
+      download = function(client, item) {
+        # Construct the new key in the destination folder, by replacing dir_input with dir_input_tmp
+        destination_key = sub(dir_input, dir_input_tmp, item)
         
-        return(destination_key)
+        # copy the files to the tmp directory if they don't exist
+        if (!(file.exists(destination_key))) {
+          # download the file
+          client$download_file(Bucket = bucket, Key = item, Filename = destination_key)
+          
+          return(destination_key)
+        }
       }
-    }
-    
-    # unlink(dir_input_tmp, recursive = TRUE)
-    
-    # copy to local ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    # copy input directories by subsite
       
-    # create the directory
-    if (!(file.exists(paste0(dir_input_tmp, "/", subsite)))) {
-        dir.create(paste0(dir_input_tmp, "/", subsite), recursive=TRUE)
-      }
-    
-    # build a list of s3 objects to copy
-    # the AWS server where the data are stored
-    s3 = paws::s3(region = "us-west-2")
-    # the s3 bucket where the user directories are
-    bucket = "nasa-maap-geotrees"
-    # identify the files within dir_input
-    s3_response = s3$list_objects_v2(Bucket = bucket, Prefix = paste0(dir_input, subsite))
-    
-    # the s3 paths from the bucket input
-    shared_objects = sapply(s3_response$Contents, function(s3_object) s3_object$Key)
-    # .las or .laz files
-    shared_objects = shared_objects[grep("\\.la[szx]", shared_objects)]
-    # # select only the current subsite
-    # shared_objects = shared_objects[grep(paste0("_02_input/", subsite), shared_objects)]
-    # print(shared_objects)
-    
-    # download the s3 files to the tmp directory
-    catch = lapply(shared_objects, download, client=s3)
-  }
-
+      # unlink(dir_input_tmp, recursive = TRUE)
+      
+      # copy to local ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      # copy input directories by subsite
+        
+      # create the directory
+      if (!(file.exists(paste0(dir_input_tmp, "/", subsite)))) {
+          dir.create(paste0(dir_input_tmp, "/", subsite), recursive=TRUE)
+        }
+      
+      # build a list of s3 objects to copy
+      # the AWS server where the data are stored
+      s3 = paws::s3(region = "us-west-2")
+      # the s3 bucket where the user directories are
+      bucket = "nasa-maap-geotrees"
+      # identify the files within dir_input
+      s3_response = s3$list_objects_v2(Bucket = bucket, Prefix = paste0(dir_input, subsite))
+      
+      # the s3 paths from the bucket input
+      shared_objects = sapply(s3_response$Contents, function(s3_object) s3_object$Key)
+      # .las or .laz files
+      shared_objects = shared_objects[grep("\\.la[szx]", shared_objects)]
+      # # select only the current subsite
+      # shared_objects = shared_objects[grep(paste0("_02_input/", subsite), shared_objects)]
+      # print(shared_objects)
+      
+      # download the s3 files to the tmp directory
+      catch = lapply(shared_objects, download, client=s3)
+    }
+    }
 
 
   # ------------------------------------------------------------------------------
@@ -326,10 +329,10 @@ for (i in seq_along(subsites)) {
   
   if (opt_s3 == TRUE & opt_overwrite == TRUE) {
     
-    # # get object list from s3
-    # s3 = paws::s3(region = "us-west-2")
-    # # the s3 bucket where the user directories are
-    # bucket = "nasa-maap-geotrees"
+    # get object list from s3
+    s3 = paws::s3(region = "us-west-2")
+    # the s3 bucket where the user directories are
+    bucket = "nasa-maap-geotrees"
     
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     # copy the outputs of each folder to their storage destination in an S3 bucket

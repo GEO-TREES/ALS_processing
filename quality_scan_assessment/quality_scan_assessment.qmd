@@ -1,0 +1,697 @@
+---
+title: ALS acquisition quality assessment
+format:
+  pdf:
+    fig-pos: H
+geometry:
+  - margin=0.75in
+  - textwidth=7in
+tbl-align: left
+---
+
+```{r}
+#| echo: false
+
+# ------------------------------------------------------------------------------
+# ACQUISITION PROCESSING PARAMETERS ###############################################################
+
+# load the acquisition-specific processing parameters 
+
+# processed:
+# source("./ALS_processing/parameters/Amacayacu_ALS_Airplane_2025-03-28.R")
+# source("./ALS_processing/parameters/Pasoh_ALS_Airplane_2026-04-07.R")
+# source("./ALS_processing/parameters/Wanang_ALS_Helicopter_2025-10-17.R")
+# source("./ALS_processing/parameters/Mpala_ALS_Airplane_2025-02-23.R")
+# source("./ALS_processing/parameters/PanamaCanal_ALS_Helicopter_2023-05-27.R")
+# source("./ALS_processing/parameters/Paracou_ALS_Airplane_2019-11-15.R")
+# source("./ALS_processing/parameters/Tambopata_ALS_Airplane_2025-11-15.R")
+# source("./ALS_processing/parameters/IlhaDoCardoso_ALS_Airplane_2026-06-30.R")
+
+# source("./ALS_processing/parameters/Dja_ALS_DroneMultiRotor_2025-05-21.R")
+
+source("../parameters/Misiones_ALS_Airplane_2025-02-05.R")
+# source("../parameters/Sinharaja_ALS_DroneMultiRotor_2026-07-29.R")
+# source("../parameters/Palanan_ALS_Airplane_2026-04-17.R")
+
+
+subsite = "Misiones"
+
+```
+
+## GEO-TREES acquisition standards
+
+This report generates maps and plots to assess an ALS acquisition against the following specific GEO-TREES acquisition standards:
+
+### [(1) Complete scan overlap]{.underline}
+
+**Details:** The overlap between flightlines should be $\ge$ 50% to ensure that all areas are scanned from multiple directions.
+
+**Rationale:** [Dayal et al. (2022)](https://www.sciencedirect.com/science/article/pii/S0924271622002222?via%3Dihub) investigated the impacts of scan angle and flight line overlap on model predictions of basal area and volume. Narrower scan angles did not result in systematically better model fits or lower error. But high flightline overlap, ensuring information from multiple flight lines from all plots, resulted in more robust models with lower distributions of goodness-of-fit criteria. [Van Lier et al. (2022)](https://academic.oup.com/forestry/article/95/1/49/6303362) found significant but small differences in metrics and predictions with scan angle in boreal forests, and higher accuracy when multiple flightlines were included.
+
+**Assessment criteria:** Within the ROI, the range in scan angles (maximum absolute scan angle - minimum absolute scan angle) should be$\ge$ 2° for 95% of pixels.
+
+### [(2) Restricted scan angle]{.underline}
+
+**Details:** Regardless of the sensor FOV, overlap should be computed for a restricted FOV to ensure that all areas are scanned within a maximum absolute off-nadir scan angle. This threshold depends on the environment:
+
+-   No maximum for savannas, where occlusion is minimal.
+-   30° for closed-canopy forests.
+-   20° for very tall canopies (heights \> 40 m) and/or complex topography (slopes \> 30°).
+-   15° for flooded forests or forests with extreme topography (slopes \> 45°).
+
+**Rationale:** Ground returns become unreliable on forested, steep terrain because slope steepness compounds scan angles to result in high incidence angles; lidar pulses with high off-nadir scan angles are more likely to be occluded by dense vegetation. This problem is mitigated by maintaining full coverage with scan angles $\le$ 15° [(Goodwin et al. 2007)](https://www.sciencedirect.com/science/article/pii/S0034425707001496?casa_token=5Fz8U6w3c64AAAAA:MTpIuEom9P_9AfHp4p9p5oY-5L4Llqizii5UPlgy9kSft1wg40VlTNlTFFi4ZdX-fWVhj-5JiMM). The risk of occlusion is greater when canopies are very tall and dense and when standing water attenuates pulse energy.
+
+**Assessment criteria:** Within the ROI, the minimum absolute scan angle should be at or below the threshold for 95% of pixels.
+
+### [(3) Minimum pulse density]{.underline}
+
+**Details:** The pulse density, approximated as the number of 1st returns per m$^2$ within a 15-m moving window, should be higher than a minimum:
+
+-   10 pulses per m$^2$ for savannas.
+-   15 pulses per m$^2$ for most forests.
+-   25 pulses per m$^2$ for flooded forests.
+
+**Rationale:** The occlusion problem can be overcome, in part, by very high pulse density to increase the likelihood of canopy penetration even when most pulses are occluded. [Leitold et al. (2015)](https://link.springer.com/article/10.1186/s13021-015-0013-x) suggest that in tropical forests, terrain modeling accuracy degrades at pulse densities below 4 pulses per m^2^.
+
+**Assessment criteria:**
+
+-   Within the ROI, the local density of 1st returns should exceed the threshold for 95% of pixels.
+-   Within the ROI, the local density of 1st returns should be $\ge$ 4 pulses per m$^2$ for 100% of pixels.
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+require(tidyverse)
+require(sf) 
+require(terra)
+require(ggh4x)
+
+theme_map = theme(panel.border = element_rect(color = "black", fill = NA),
+                  axis.title = element_blank(),
+                  axis.text.x = element_text(angle = 90),
+                  axis.ticks = element_blank(),
+                  legend.position = "inside",
+                  legend.position.inside = c(.98, .02),
+                  legend.justification = c(1, 0),
+                  strip.background = element_rect(fill = "white"),
+                  legend.key = element_rect(fill = "white", color = "white"),
+                  legend.title = element_text(hjust = 0.5),
+                  legend.direction = "horizontal",
+                  legend.key.width = unit(.5, "in"),
+                  legend.key.height = unit(.1, "in"),
+                  legend.background = element_rect(color = "black", fill = "white", linewidth = .3),
+                  legend.margin = ggplot2::margin(7, 12, 7, 12))
+
+# Save a map with a fixed panel width and a panel height that follows the aspect
+# ratio of a raster. The figure size passed to ggsave() is the full size of the
+# plot (panel + axes + legend margins), measured from the gtable, so the panel
+# itself always ends up exactly `panel_width_in` wide.
+ggsave_raster_dimensions = function(plot,
+                                    raster,
+                                    filename,
+                                    panel_width_in = 10,
+                                    path = "../figures",
+                                    dpi = 200,
+                                    device = jpeg,
+                                    bg = "white",
+                                    create.dir = TRUE,
+                                    ...) {
+
+  # panel height from the raster's extent (height / width)
+  r_ext = as.vector(terra::ext(raster))
+  map_aspect = (r_ext[["ymax"]] - r_ext[["ymin"]]) / (r_ext[["xmax"]] - r_ext[["xmin"]])
+  panel_height_in = panel_width_in * map_aspect
+
+  # fix the panel size
+  plot_sized = plot +
+    ggh4x::force_panelsizes(rows = unit(panel_height_in, "in"),
+                            cols = unit(panel_width_in, "in"))
+
+  # measure the total plot size, including axes, labels, and legend
+  g = ggplot2::ggplotGrob(plot_sized)
+  total_width_in  = sum(grid::convertWidth(g$widths, "in", valueOnly = TRUE))
+  total_height_in = sum(grid::convertHeight(g$heights, "in", valueOnly = TRUE))
+
+  ggsave(plot = plot_sized,
+         filename = filename,
+         path = path,
+         device = device,
+         width = total_width_in,
+         height = total_height_in,
+         units = "in",
+         dpi = dpi,
+         bg = bg,
+         create.dir = create.dir,
+         ...)
+
+  invisible(plot_sized)
+}
+
+```
+
+### Quality assessment report
+
+Site: **`r site`**
+
+Subsite: **`r subsite`**
+
+Date: **`r date`**
+
+Platform: **`r platform`**
+
+Scenario: **`r scenario_label[scenario]`**
+
+```{r}
+#| echo: false
+
+# Import structural metrics raster
+
+# path_quality_scan = 
+#   
+#   "~/Desktop/GEO-TREES/quality_scan/quality_scan_Misiones.tif"
+  
+# reconcile the pathnames
+path_quality_scan = paste0(dir_output, "/", subsite, "/_L2/quality_scan.tif") %>% 
+  str_replace("./ALS_output", "../../my-team-buckets/nasa-maap-geotrees")
+
+path_roi = NULL
+
+q = rast(paste0(path_quality_scan)) %>% 
+  tidyterra::select(a_min, a_max, n_1st, d_1st) %>%
+  terra::aggregate(fact = 4, fun = "median")
+
+# generic four-tier classification levels
+class_levels = c("class 1", "class 2", "class 3", "class 4")
+
+r_plot = q %>% 
+  tidyterra::drop_na() %>% 
+  tidyterra::mutate(
+    # the proportion of cells scanned with angles <= 15, 20, 30 degrees
+    threshold_15 = if_else(a_min < 15, 1, 0),
+    threshold_20 = if_else(a_min < 20, 1, 0),
+    threshold_30 = if_else(a_min < 30, 1, 0),
+    # the range of scan angles within a cell
+    a_range = a_max - a_min,
+    # four-category classification of a_min adjusted to match requested bounds
+    class_a_min = case_when(
+      is.na(a_min) ~ NA_character_,
+      a_min <= 15   ~ "class 1",
+      a_min <= 20   ~ "class 2",
+      a_min <= 30   ~ "class 3",
+      TRUE         ~ "class 4"
+    ),
+    class_a_min = factor(class_a_min, levels = class_levels),
+
+    # class_range_a: "complete scan overlap" criterion.
+    class_range_a = case_when(
+      is.na(a_range) ~ NA_character_,
+      a_range >= 2   ~ "class 1",
+      TRUE           ~ "class 3"
+    ),
+    class_range_a = factor(class_range_a, levels = class_levels),
+
+    # class_d_1st: "minimum pulse density" criterion, based on d_1st
+    class_d_1st = case_when(
+      is.na(d_1st)              ~ NA_character_,
+      d_1st > 25                ~ "class 1",
+      d_1st > 15  & d_1st <= 25 ~ "class 2",
+      d_1st > 4   & d_1st <= 15 ~ "class 3",
+      d_1st <= 4                ~ "class 4",
+      TRUE                      ~ NA_character_
+    ),
+    class_d_1st = factor(class_d_1st, levels = class_levels))
+
+# shared color scheme
+class_colors = c(`class 1` = "darkolivegreen",
+                 `class 2` = "darkorange3",
+                 `class 3` = "red4",
+                 `class 4` = "red2")
+
+# criterion-specific text labels for the legend
+class_labels_a_min = c(`class 1` = "<15°",
+                       `class 2` = "15–20°",
+                       `class 3` = "20–30°",
+                       `class 4` = "≥30°")
+
+# REMOVED "passes", "not used" and "failed" from text strings
+class_labels_range_a = c(`class 1` = "≥2°",
+                         `class 2` = "",
+                         `class 3` = "<2°",
+                         `class 4` = "")
+
+class_labels_d_1st = c(`class 1` = "≥25",
+                       `class 2` = "15–25",
+                       `class 3` = "4–15",
+                       `class 4` = "<4")
+
+# dummy ROI
+roi = sf::st_as_sfc(sf::st_bbox(terra::ext(q), crs = terra::crs(q))) %>% 
+  sf::st_buffer(c(-750))
+
+```
+
+### Restricted scan angle
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+# clip r_plot to the ROI, for the histogram only
+r_roi = r_plot %>% 
+  terra::crop(terra::vect(roi)) %>% 
+  terra::mask(terra::vect(roi))
+
+# --- 1. map colored by four a_min classes ---------------------------------
+
+p_map = r_plot %>% 
+  ggplot(aes(x = x, y = y, fill = class_a_min)) +
+  geom_raster(show.legend = TRUE) +
+  scale_fill_manual(values = class_colors,
+                    labels = class_labels_a_min,
+                    na.value = "white",
+                    na.translate = FALSE,
+                    drop = FALSE, 
+                    name = "Minimum absolute scan angle") +
+  scale_x_continuous(expand = expansion(mult = c(.02, .02))) + 
+  scale_y_continuous(expand = expansion(mult = c(.18, .02))) +
+  theme_bw(base_size = 12) +
+  coord_sf(crs = terra::crs(r_plot)) +
+  theme_map +
+  theme(
+    legend.key.height = unit(.2, "in"),
+    legend.key.width = unit(.2, "in"),
+    legend.text = element_text(size = 12),
+    legend.title = element_text(hjust = .5, size = 14)
+  ) +
+  geom_sf(data = roi, fill = NA, color = "black", linewidth = .8, inherit.aes = FALSE) +
+  guides(fill = guide_legend(title.position = "top"))
+
+ggsave_raster_dimensions(plot = p_map,
+                         raster = r_plot,
+                         filename = "map_scan_angle.jpeg")
+
+# --- 3. histogram of a_min WITHIN THE ROI, colored by the same 4 classes -
+
+a_min_vals = terra::values(r_roi$a_min, na.rm = TRUE)
+
+
+percent_below_15 = round(mean(a_min_vals <= 15) * 100, 1)
+percent_below_20 = round(mean(a_min_vals <= 20) * 100, 1)
+percent_below_30 = round(mean(a_min_vals <= 30) * 100, 1)
+percent_gt_30    = round(mean(a_min_vals > 30) * 100, 1)
+
+bin_breaks = seq(floor(min(a_min_vals)), ceiling(max(a_min_vals)) + 1, by = 1)
+max_count  = max(table(cut(a_min_vals, breaks = bin_breaks, right = FALSE)))
+# min x value or 0, whichever is lower
+min_x = min(c(min(a_min_vals), 0))
+# max x value or 30, whichever is higher
+max_x = max(c(max(a_min_vals), 30))
+x_range = max_x - min_x
+
+# legend-table geometry
+row_h    = max_count * 0.11
+y_top    = max_count * 1.40                 
+x_pct    = max_x                            
+x_square = max_x - 0.24 * x_range           
+x_label  = x_square + 0.02 * x_range        
+pad_x    = 0.015 * x_range
+
+# CHANGED rows and text layout inside data frame to map four conditions
+table_df = data.frame(
+  label = c("<15°", "<20°", "<30°", "≥30°"),
+  pct   = paste0(c(percent_below_15, percent_below_20, percent_below_30, percent_gt_30), "%"),
+  color = c(class_colors[["class 1"]], class_colors[["class 2"]], class_colors[["class 3"]], class_colors[["class 4"]])
+) %>% 
+  mutate(y = y_top - (row_number() - 1) * row_h)
+
+table_box = data.frame(
+  xmin = x_square - (pad_x * 1.2),
+  xmax = x_pct + pad_x,
+  ymin = min(table_df$y) - row_h * 0.6,
+  ymax = max(table_df$y) + row_h * 0.6
+)
+
+p_hist = r_roi %>% 
+  ggplot(aes(x = a_min, fill = class_a_min)) +
+  geom_histogram(binwidth = 1, color = NA, boundary = 0) +
+  geom_vline(xintercept = c(15, 20, 30), linetype = 2, color = "grey30") +
+  scale_fill_manual(values = class_colors,
+                    labels = class_labels_a_min,
+                    name = "Scan angle") +
+  
+  geom_rect(data = table_box, aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax),
+            fill = "white", color = "black", linewidth = .3, inherit.aes = FALSE) +
+  geom_point(data = table_df, aes(x = x_square, y = y, color = color),
+             shape = 15, size = 6, inherit.aes = FALSE) +
+  geom_hline(yintercept = 0, color = "grey90") +
+  scale_color_identity() +
+  geom_text(data = table_df, aes(x = x_label, y = y, label = label),
+            color = "black", hjust = 0, vjust = 0.5, size = 12 * 0.35, inherit.aes = FALSE) +
+  geom_text(data = table_df, aes(x = x_pct, y = y, label = pct),
+            color = "black", hjust = 1, vjust = 0.5, size = 12 * 0.35, inherit.aes = FALSE) +
+  scale_x_continuous(breaks = seq(0, 100, by = 5)) +
+  expand_limits(y = max(table_box$ymax) * 1.03) +
+  theme_bw(base_size = 15) +
+  theme(legend.position = "none",
+        legend.title = element_text(hjust = .5, size = 12)) +
+  labs(x = "Minimum absolute scan angle (°)", y = "Pixel count")
+
+hist_width_in  = 10
+hist_height_in = hist_width_in / 2
+
+ggsave(plot = p_hist,
+       filename = "hist_scan_angle.jpeg",
+       path = "../figures",
+       device = jpeg,
+       width = hist_width_in,
+       height = hist_height_in,
+       units = "in",
+       dpi = 200,
+       bg = "white",
+       create.dir = TRUE)
+
+```
+
+```{r, echo=FALSE, out.width='100%'}
+
+knitr::include_graphics("../figures/map_scan_angle.jpeg")
+
+knitr::include_graphics("../figures/hist_scan_angle.jpeg")
+
+```
+
+### Complete scan overlap
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+# --- 1. map colored by the two used a_range classes -----------------------
+
+p_map = r_plot %>% 
+  ggplot(aes(x = x, y = y, fill = class_range_a)) +
+  geom_raster(show.legend = TRUE) +
+  scale_fill_manual(values = class_colors[c(1, 3)],
+                    labels = class_labels_range_a[c(1, 3)],
+                    na.value = "white",
+                    na.translate = FALSE,
+                    drop = FALSE,
+                    name = "Scan angle range") +
+  scale_x_continuous(expand = expansion(mult = c(.02, .02))) + 
+  scale_y_continuous(expand = expansion(mult = c(.18, .02))) +
+  theme_bw(base_size = 12) +
+  coord_sf(crs = terra::crs(r_plot)) +
+  theme_map +
+  theme(
+    legend.key.height = unit(.2, "in"),
+    legend.key.width = unit(.2, "in"),
+    legend.text = element_text(size = 12),
+    legend.title = element_text(hjust = .5, size = 14)
+  ) +
+  geom_sf(data = roi, fill = NA, color = "black", linewidth = .8, inherit.aes = FALSE) +
+  guides(fill = guide_legend(title.position = "top"))
+
+ggsave_raster_dimensions(plot = p_map,
+                         raster = r_plot,
+                         filename = "map_range_a.jpeg")
+
+# --- 2. histogram of a_range WITHIN THE ROI, with an added <2° tier table -
+
+a_range_vals = terra::values(r_roi$a_range, na.rm = TRUE)
+percent_above_2 = round(mean(a_range_vals >= 2) * 100, 1)
+percent_below_2 = round(mean(a_range_vals < 2) * 100, 1) 
+
+bin_breaks = seq(floor(min(a_range_vals)), ceiling(max(a_range_vals)) + 1, by = 1)
+max_count  = max(table(cut(a_range_vals, breaks = bin_breaks, right = FALSE)))
+
+# Fixed variable naming consistency below:
+min_x = min(c(min(a_range_vals), 0))
+max_x = max(c(max(a_range_vals), 2))
+x_range = max_x - min_x
+
+row_h    = max_count * 0.11
+y_top    = max_count * 1.30
+x_pct    = max_x
+x_square = max_x - 0.24 * x_range
+x_label  = x_square + 0.02 * x_range
+pad_x    = 0.015 * x_range
+
+table_df = data.frame(
+  label = c("≥ 2°", "< 2°"),
+  pct   = paste0(c(percent_above_2, percent_below_2), "%"),
+  color = c(class_colors[["class 1"]], class_colors[["class 3"]])
+) %>% 
+  mutate(y = y_top - (row_number() - 1) * row_h)
+
+table_box = data.frame(
+  xmin = x_square - (pad_x * 1.2),
+  xmax = x_pct + pad_x,
+  ymin = min(table_df$y) - row_h * 0.6,
+  ymax = max(table_df$y) + row_h * 0.6
+)
+
+p_hist = r_roi %>% 
+  ggplot(aes(x = a_range, fill = class_range_a)) +
+  geom_histogram(binwidth = 1, color = NA, boundary = 0) +
+  geom_vline(xintercept = 2, linetype = 2, color = "grey30") +
+  scale_fill_manual(values = class_colors,
+                    labels = class_labels_range_a,
+                    drop = FALSE,
+                    name = "Scan angle range") +
+
+  geom_rect(data = table_box, aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax),
+            fill = "white", color = "black", linewidth = .3, inherit.aes = FALSE) +
+  geom_point(data = table_df, aes(x = x_square, y = y, color = color),
+             shape = 15, size = 6, inherit.aes = FALSE) +
+  geom_hline(yintercept = 0, color = "grey90") +
+  scale_color_identity() +
+  geom_text(data = table_df, aes(x = x_label, y = y, label = label),
+            color = "black", hjust = 0, vjust = 0.5, size = 12 * 0.35, inherit.aes = FALSE) +
+  geom_text(data = table_df, aes(x = x_pct, y = y, label = pct),
+            color = "black", hjust = 1, vjust = 0.5, size = 12 * 0.35, inherit.aes = FALSE) +
+  expand_limits(y = max(table_box$ymax) * 1.03) +
+  theme_bw(base_size = 15) +
+  theme(legend.position = "none",
+        legend.title = element_text(hjust = .5, size = 12)) +
+  labs(x = "Range of absolute scan angles (°)", y = "Pixel count")
+
+hist_width_in  = 10
+hist_height_in = hist_width_in / 2
+
+ggsave(plot = p_hist,
+       filename = "hist_range_a.jpeg",
+       path = "../figures",
+       device = jpeg,
+       width = hist_width_in,
+       height = hist_height_in,
+       units = "in",
+       dpi = 200,
+       bg = "white",
+       create.dir = TRUE)
+
+
+```
+
+```{r, echo=FALSE, out.width='100%'}
+
+knitr::include_graphics("../figures/map_range_a.jpeg")
+
+knitr::include_graphics("../figures/hist_range_a.jpeg")
+
+```
+
+### Minimum pulse density
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+# --- 1. map colored by four d_1st classes ----------------------------------
+
+p_map = r_plot %>% 
+  ggplot(aes(x = x, y = y, fill = class_d_1st)) +
+  geom_raster(show.legend = TRUE) +
+  scale_fill_manual(values = class_colors,
+                    labels = class_labels_d_1st,
+                    na.value = "white",
+                    na.translate = FALSE,
+                    drop = FALSE,
+                    name = "1st-return density") +
+  scale_x_continuous(expand = expansion(mult = c(.02, .02))) + 
+  scale_y_continuous(expand = expansion(mult = c(.18, .02))) +
+  theme_bw(base_size = 12) +
+  coord_sf(crs = terra::crs(r_plot)) +
+  theme_map +
+  theme(
+    legend.key.height = unit(.2, "in"),
+    legend.key.width = unit(.2, "in"),
+    legend.text = element_text(size = 12),
+    legend.title = element_text(hjust = .5, size = 14)
+  ) +
+  geom_sf(data = roi, fill = NA, color = "black", linewidth = .8, inherit.aes = FALSE) +
+  guides(fill = guide_legend(title.position = "top"))
+
+ggsave_raster_dimensions(plot = p_map,
+                         raster = r_plot,
+                         filename = "map_d_1st.jpeg")
+
+# --- 2. histogram of d_1st WITHIN THE ROI, with a 4-row percentage table -
+
+d_1st_vals = terra::values(r_roi$d_1st, na.rm = TRUE)
+percent_above_25 = round(mean(d_1st_vals >= 25) * 100, 1)
+percent_above_15_d = round(mean(d_1st_vals >= 15) * 100, 1)
+percent_above_4  = round(mean(d_1st_vals >= 4)  * 100, 1)
+percent_below_4  = round(mean(d_1st_vals <= 4)  * 100, 1) 
+
+bin_breaks = seq(floor(min(d_1st_vals)), ceiling(max(d_1st_vals)) + 1, by = 1)
+max_count  = max(table(cut(d_1st_vals, breaks = bin_breaks, right = FALSE)))
+
+# Fixed variable naming consistency below:
+min_x = min(c(min(d_1st_vals), 0))
+max_x = max(c(max(d_1st_vals), 25))
+x_range = max_x - min_x
+
+row_h    = max_count * 0.11
+y_top    = max_count * 1.40
+x_pct    = max_x
+x_square = max_x - 0.24 * x_range
+x_label  = x_square + 0.02 * x_range
+pad_x    = 0.015 * x_range
+
+table_df = data.frame(
+  label = c(">25", ">15", "≥4", "<4"),
+  pct   = paste0(c(percent_above_25, percent_above_15_d, percent_above_4, percent_below_4), "%"),
+  color = c(class_colors[["class 1"]], class_colors[["class 2"]], class_colors[["class 3"]], class_colors[["class 4"]])
+) %>% 
+  mutate(y = y_top - (row_number() - 1) * row_h)
+
+table_box = data.frame(
+  xmin = x_square - (pad_x * 1.2),
+  xmax = x_pct + pad_x,
+  ymin = min(table_df$y) - row_h * 0.6,
+  ymax = max(table_df$y) + row_h * 0.6
+)
+
+p_hist = r_roi %>% 
+  ggplot(aes(x = d_1st, fill = class_d_1st)) +
+  geom_histogram(binwidth = 1, color = NA, boundary = 0) +
+  geom_vline(xintercept = c(4, 15, 25), linetype = 2, color = "grey30") +
+  scale_fill_manual(values = class_colors,
+                    labels = class_labels_d_1st,
+                    drop = FALSE,
+                    name = "1st-return density") +
+
+  geom_rect(data = table_box, aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax),
+            fill = "white", color = "black", linewidth = .3, inherit.aes = FALSE) +
+  geom_point(data = table_df, aes(x = x_square, y = y, color = color),
+             shape = 15, size = 6, inherit.aes = FALSE) +
+  geom_hline(yintercept = 0, color = "grey90") +
+  scale_color_identity() +
+  geom_text(data = table_df, aes(x = x_label, y = y, label = label),
+            color = "black", hjust = 0, vjust = 0.5, size = 12 * 0.35, inherit.aes = FALSE) +
+  geom_text(data = table_df, aes(x = x_pct, y = y, label = pct),
+            color = "black", hjust = 1, vjust = 0.5, size = 12 * 0.35, inherit.aes = FALSE) +
+  expand_limits(y = max(table_box$ymax) * 1.03) +
+  theme_bw(base_size = 15) +
+  theme(legend.position = "none",
+        legend.title = element_text(hjust = .5, size = 12)) +
+  labs(x = "Local density of 1st returns (pulses/m²)", y = "Pixel count")
+
+hist_width_in  = 10
+hist_height_in = hist_width_in / 2
+
+ggsave(plot = p_hist,
+       filename = "hist_d_1st.jpeg",
+       path = "../figures",
+       device = jpeg,
+       width = hist_width_in,
+       height = hist_height_in,
+       units = "in",
+       dpi = 200,
+       bg = "white",
+       create.dir = TRUE)
+
+```
+
+```{r, echo=FALSE, out.width='100%'}
+
+knitr::include_graphics("../figures/map_d_1st.jpeg")
+
+knitr::include_graphics("../figures/hist_d_1st.jpeg")
+
+```
+
+### Summary of the ALS acquisition assessment
+
+::: {#tbl-my-table tbl-pos="H" layout-ncol="1"}
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+#| tbl-pos: "H"
+
+library(gt)
+
+# Threshold mapping
+angle_threshold_by_scenario   = c(Inf, 30, 20, 15)  
+density_threshold_by_scenario = c(10, 15, 15, 25)   
+
+angle_threshold   = angle_threshold_by_scenario[scenario]
+density_threshold = density_threshold_by_scenario[scenario]
+
+# Evaluate standards
+standards_met = c(
+  mean(a_range_vals >= 2)                 >= 0.95,  
+  mean(a_min_vals   <= angle_threshold)   >= 0.95,  
+  mean(d_1st_vals   >= density_threshold) >= 0.95,  
+  mean(d_1st_vals   >= 4)                 >= 1.00   
+)
+
+# Build a clean data frame (gt automatically handles text characters safely)
+summary_table = data.frame(
+  Criterion = c(
+    "Scan angle range ≥ 2° for 95% of pixels",
+    paste0("Minimum scan angle < ", angle_threshold, "° for 95% of pixels"),
+    paste0("Pulse density > ", density_threshold, " for 95% of pixels"),
+    "Pulse density ≥ 4 for 100% of pixels"
+  ),
+  `Standards met` = ifelse(standards_met, "Yes", "No"),
+  check.names = FALSE,
+  stringsAsFactors = FALSE
+)
+
+# Create and style the table with gt
+tab = summary_table |>
+  gt() |>
+  tab_options(
+    table.width = px(700) # Replaces full_width = FALSE
+  ) |>
+  tab_style(
+    style = cell_text(weight = "bold", color = "white"),
+    locations = cells_body(columns = `Standards met`)
+  ) |>
+  # Apply green background conditional styling
+  tab_style(
+    style = cell_fill(color = "darkolivegreen"),
+    locations = cells_body(
+      columns = `Standards met`,
+      rows = `Standards met` == "Yes"
+    )
+  ) |>
+  # Apply red background conditional styling
+  tab_style(
+    style = cell_fill(color = "firebrick"), # "red4" is converted to firebrick for better LaTeX support
+    locations = cells_body(
+      columns = `Standards met`,
+      rows = `Standards met` == "No"
+    )
+  )
+
+tab
+```
+:::

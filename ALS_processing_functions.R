@@ -1119,7 +1119,7 @@ f.quadrats = function(
   # read in the quadrat polygons, output from plot data processing workflow
   quadrats = purrr::map_dfr(path_quadrats, read_quadrats) %>% 
     # keep quadrats that match the selected AGBD mapping resolutions
-    dplyr::filter(quadrat_dim_x_m %in% opt_resos)
+    dplyr::filter(Quadrat_dim_x %in% opt_resos)
   
   # recombine the quadrats into plots for clipping by plot ID
   plots = quadrats %>% 
@@ -1130,7 +1130,7 @@ f.quadrats = function(
   
   # check with John about this
   # get a list of quadrat resolutions; must be exact
-  resos = quadrats$quadrat_dim_x_m %>% factor() %>% levels()
+  resos = quadrats$Quadrat_dim_x %>% factor() %>% levels()
   
   # load in the clean CHM
   chm = rast(path_chm_lspikefree)
@@ -1181,7 +1181,7 @@ f.quadrats = function(
     
     quadrats_k = quadrats %>%  
       # only quadrats of the current resolution
-      filter(quadrat_dim_x_m == reso) %>% 
+      filter(Quadrat_dim_x == reso) %>% 
       # only quadrats within the subsite
       st_intersection(outline) %>% 
       dplyr::arrange(Quadrat_name)
