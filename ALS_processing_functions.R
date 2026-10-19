@@ -480,6 +480,9 @@ f.quality_scan = function(path_quality_scan,
 
   # save the metrics
   terra::writeRaster(quality_scan, filename = path_quality_scan,
+                     filetype = "COG", 
+                     datatype = "FLT4S",
+                     gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
                      overwrite = TRUE)
 }
 
@@ -730,6 +733,9 @@ f.classify = function(
   # write the raster to the _L2 folder
   writeRaster(dtm,
               filename =  path_dtm,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
   
   # crop the DSMs to areas with pulse density >= 2
@@ -741,6 +747,9 @@ f.classify = function(
   # write the raster to the _L2 folder
   writeRaster(dsm_highest,
               filename =  path_dsm_highest,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
   
   dsm_tin = RUN$rasterize.2 %>% 
@@ -750,7 +759,9 @@ f.classify = function(
   terra::set.names(dsm_tin, "dsm_tin")
   # write the raster to the _L2 folder
   writeRaster(dsm_tin,
-              filename =  path_dsm_tin,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
   
   dsm_lspikefree = RUN$spikefree %>% 
@@ -761,6 +772,9 @@ f.classify = function(
   # write the raster to the _L2 folder
   writeRaster(dsm_lspikefree, 
               filename =  path_dsm_lspikefree,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
   
   # chm_highest.tif; the maximum normalized Z value (HAG) in each cell
@@ -771,6 +785,9 @@ f.classify = function(
   # write the raster to the _L2 folder
   writeRaster(chm_highest, 
               filename =  path_chm_highest,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
   
   # chm_tin; triangulation of 1st-return HAG values in each cell
@@ -781,6 +798,9 @@ f.classify = function(
   # write the raster to the _L2 folder
   writeRaster(chm_tin, 
               filename = path_chm_tin,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
   
   # chm_lspikefree.tif; triangulation of HAG from spike-free algorithm
@@ -791,6 +811,9 @@ f.classify = function(
   # write the raster to the _L2 folder
   writeRaster(chm_lspikefree, 
               filename =  path_chm_lspikefree,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
   }
 
@@ -864,6 +887,9 @@ f.quality_ground = function (
   # write a raster with the ground quality metrics
   writeRaster(quality_ground, 
               filename = paste0(dir_output_list[2], "/quality_ground.tif"),
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
   
 } 
@@ -909,6 +935,9 @@ f.masks = function (
   # write a raster with the terrain metrics
   writeRaster(masks, 
               filename = path_masks,
+              filetype = "COG", 
+              datatype = "INT1U",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
   }
 
@@ -996,7 +1025,10 @@ f.canopy = function(
     
     # save the metrics
     terra::writeRaster(m, filename = paste0(path_L3, "/metrics_canopy_", reso, "m.tif"),
-                               overwrite = TRUE)
+                       filetype = "COG", 
+                       datatype = "FLT4S",
+                       gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+                       overwrite = TRUE)
     
     # outline of the usable pixels of the canopy metrics raster
     # pixels where the area masked is < 1 %
@@ -1068,6 +1100,9 @@ f.terrain = function(
   
   # write a raster with the terrain metrics
   terra::writeRaster(terrain, filename = paste0(path_terrain, "/terrain.tif"),
+                     filetype = "COG", 
+                     datatype = "FLT4S",
+                     gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
                      overwrite = TRUE)
   
   # ~~~ AGGREGATE
@@ -1091,6 +1126,9 @@ f.terrain = function(
     
     # save the terrain metrics
     write = terra::writeRaster(metrics_terrain, filename = paste0(path_terrain, "/metrics_terrain_", reso, "m.tif"), 
+                               filetype = "COG", 
+                               datatype = "FLT4S",
+                               gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
                                overwrite = TRUE)
     
   }
