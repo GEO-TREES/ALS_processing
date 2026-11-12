@@ -546,22 +546,40 @@ f.outline = function(
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate rasters from the provider's classification ##########################
-f.rasters_provider = function(
+f.rasters_initial = function(
     path_dtm_provider,
-    CRS_site,
+    # CRS_site,
     path_classification_provider,
     path_02_input,
-    opt_chunk,
-    opt_select,
+    path_quality_scan,
+    # opt_chunk,
+    # opt_select,
     opt_cores
 ) {
   
-  PIPELINE = lasR::reader_las(filter = opt_filter) +
+  PIPELINE = lasR::reader_las(#filter = opt_filter
+    ) +
     
-    lasR::set_crs(CRS_site) +
+    # lasR::set_crs(CRS_site) +
     
     # dtm_provider
     lasR::dtm(res = 1, ofile = path_dtm_provider) +
+    
+    # quality_scan metrics
+    lasR::rasterize(1, operators = c("|a|_min", "|a|_max", "|a|_mean", "|a|_median",
+                                     "z_count"),
+                    filter = "") +
+    
+    # # quality_scan metrics (use i so that the)
+    # lasR::rasterize(c(1, 15), operators = c("i_count")) +
+
+    # quality_scan metrics
+    lasR::rasterize(1, operators = c("z_count"),
+                            filter = lasR::keep_first()) +
+
+    # # quality_scan metrics
+    # lasR::rasterize(c(1, 15), operators = c("z_count"),
+    #                           filter = lasR::keep_first()) +
     
     # retain the highest point for classification raster
     lasR::filter_with_grid(1, operator = "max") +
@@ -583,6 +601,43 @@ f.rasters_provider = function(
                    on = CTG,
                    ncores = lasR::concurrent_files(opt_cores),
                    progress = TRUE)
+  
+  # rename layers before combining
+  names(RUN$rasterize.1) = c("a_min", "a_max", "a_mean", "a_median", "n_points")
+  # names(RUN$rasterize.2) = c("d_points")
+  names(RUN$rasterize.2) = c("n_1st")
+  # names(RUN$rasterize.4) = c("d_1st")
+  
+  # define a circular window with a 15 m radius
+  window = terra::focalMat(RUN$rasterize.1,
+                           d = 15,
+                           type = "circle",
+                           fillNA = TRUE)
+  
+  d = c(RUN$rasterize.1, RUN$rasterize.2) %>%
+    tidyterra::select(n_1st, n_points) %>%
+    terra::ifel(is.na(.), 0, .) %>%
+    terra::focal(w = window,
+                 fun = "sum",
+                 na.policy = "omit",
+                 na.rm = TRUE,
+                 fillvalue = 0) %>%
+    tidyterra::rename("d_1st" = "n_1st",
+                      "d_points" = "n_points")
+  
+  quality_scan = c(RUN$rasterize.1, RUN$rasterize.2, d) %>% 
+    mutate(p_1st = n_1st / n_points, 
+           a_range = a_max - a_min) %>% 
+    # move to be with other angle metrics
+    relocate(a_range, .after = a_median)
+  
+  # save the metrics
+  terra::writeRaster(quality_scan, filename = path_quality_scan,
+                     filetype = "COG", 
+                     datatype = "FLT4S",
+                     gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+                     overwrite = TRUE)
+  
   }
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
