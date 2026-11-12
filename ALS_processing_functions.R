@@ -608,9 +608,6 @@ f.rasters_initial = function(
   names(RUN$rasterize.2) = c("n_1st")
   # names(RUN$rasterize.4) = c("d_1st")
   
-  # add the range of scan angles
-  quality_scan$a_range = RUN$rasterize.1$a_max - RUN$rasterize.1$a_min
-  
   # define a circular window with a 15 m radius
   window = terra::focalMat(RUN$rasterize.1,
                            d = 15,
@@ -630,8 +627,15 @@ f.rasters_initial = function(
   
   quality_scan = c(RUN$rasterize.1, RUN$rasterize.2, d)
   
+  # add the range of scan angles
+  quality_scan$a_range = quality_scan$a_max - quality_scan$a_min
+  
   # add proportion of 1st returns
   quality_scan$p_1st   = quality_scan$n_1st / quality_scan$n_points
+  
+  # reorder layers (replaces relocate)
+  quality_scan = quality_scan[[c("a_min", "a_max", "a_mean", "a_median", "a_range",
+                                 "n_points", "n_1st", "p_1st", "d_points", "d_1st")]]
   
   # save the metrics
   terra::writeRaster(quality_scan, filename = path_quality_scan,
