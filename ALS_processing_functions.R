@@ -626,7 +626,7 @@ f.rasters_initial = function(
                       "d_points" = "n_points")
   
   quality_scan = c(RUN$rasterize.1, RUN$rasterize.2, d) %>% 
-    mutate(p_1st = n_1st / n_points, 
+    tidyterra::mutate(p_1st = n_1st / n_points, 
            a_range = a_max - a_min) %>% 
     # move to be with other angle metrics
     tidyterra::relocate(a_range, .after = a_median)
