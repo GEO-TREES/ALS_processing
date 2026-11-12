@@ -547,10 +547,10 @@ f.outline = function(
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate rasters from the provider's classification ##########################
 f.rasters_initial = function(
+    path_02_input,
     path_dtm_provider,
     # CRS_site,
     path_classification_provider,
-    path_02_input,
     path_quality_scan,
     # opt_chunk,
     # opt_select,
@@ -588,11 +588,11 @@ f.rasters_initial = function(
     lasR::rasterize(1, operators = "c_max", filter = "", ofile = path_classification_provider)
   
   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
-  # drop empty chunks
-  CTG = CTG[CTG$Number.of.point.records > 0]
+  # # drop empty chunks
+  # CTG = CTG[CTG$Number.of.point.records > 0]
   
-  # chunk size
-  opt_chunk_size(CTG) = opt_chunk
+  # # chunk size
+  # opt_chunk_size(CTG) = opt_chunk
   # read in only classification
   opt_select(CTG) = "xyzc"
   
