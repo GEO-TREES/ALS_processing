@@ -629,7 +629,7 @@ f.rasters_initial = function(
     mutate(p_1st = n_1st / n_points, 
            a_range = a_max - a_min) %>% 
     # move to be with other angle metrics
-    relocate(a_range, .after = a_median)
+    tidyterra::relocate(a_range, .after = a_median)
   
   # save the metrics
   terra::writeRaster(quality_scan, filename = path_quality_scan,
