@@ -557,15 +557,15 @@ f.rasters_initial = function(
     opt_cores
 ) {
   
-  PIPELINE = lasR::reader_las(#filter = opt_filter
+  PIPELINE = lasR::reader_las(#filter = opt_filter_read
     ) +
     
     # lasR::set_crs(CRS_site) +
     
-    # dtm_provider
+    # dtm_provider, RUN$rasterize
     lasR::dtm(res = 1, ofile = path_dtm_provider) +
     
-    # quality_scan metrics
+    # quality_scan metrics, RUN$rasterize.1
     lasR::rasterize(1, operators = c("|a|_min", "|a|_max", "|a|_mean", "|a|_median",
                                      "z_count"),
                     filter = "") +
@@ -573,18 +573,18 @@ f.rasters_initial = function(
     # # quality_scan metrics (use i so that the)
     # lasR::rasterize(c(1, 15), operators = c("i_count")) +
 
-    # quality_scan metrics
+    # quality_scan metrics, RUN$rasterize.2
     lasR::rasterize(1, operators = c("z_count"),
                             filter = lasR::keep_first()) +
 
-    # # quality_scan metrics
-    # lasR::rasterize(c(1, 15), operators = c("z_count"),
-    #                           filter = lasR::keep_first()) +
+    # number of ground, RUN$rasterize.3, count to be divided later
+    lasR::rasterize(1, operators = c("z_count"),
+                              filter = lasR::keep_ground_and_water()) +
     
     # retain the highest point for classification raster
     lasR::filter_with_grid(1, operator = "max") +
     
-    # classification_provider
+    # classification_provider, RUN$rasterize.4
     lasR::rasterize(1, operators = "c_max", filter = "", ofile = path_classification_provider)
   
   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
@@ -604,9 +604,8 @@ f.rasters_initial = function(
   
   # rename layers before combining
   names(RUN$rasterize.1) = c("a_min", "a_max", "a_mean", "a_median", "n_points")
-  # names(RUN$rasterize.2) = c("d_points")
   names(RUN$rasterize.2) = c("n_1st")
-  # names(RUN$rasterize.4) = c("d_1st")
+  names(RUN$rasterize.3) = c("n_ground")
   
   # define a circular window with a 15 m radius
   window = terra::focalMat(RUN$rasterize.1,
@@ -614,8 +613,8 @@ f.rasters_initial = function(
                            type = "circle",
                            fillNA = TRUE)
   
-  d = c(RUN$rasterize.1, RUN$rasterize.2) %>%
-    tidyterra::select(n_1st, n_points) %>%
+  d = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3) %>%
+    tidyterra::select(n_1st, n_points, n_ground) %>%
     terra::ifel(is.na(.), 0, .) %>%
     terra::focal(w = window,
                  fun = "sum",
@@ -623,19 +622,22 @@ f.rasters_initial = function(
                  na.rm = TRUE,
                  fillvalue = 0) %>%
     tidyterra::rename("d_1st" = "n_1st",
-                      "d_points" = "n_points")
+                      "d_points" = "n_points",
+                      "d_ground" = "n_ground") 
   
-  quality_scan = c(RUN$rasterize.1, RUN$rasterize.2, d)
+  d = terra::mask(d, d[["d_points"]] > 0, maskvalues = FALSE)
+  
+  quality_scan = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3, d)
   
   # add the range of scan angles
   quality_scan$a_range = quality_scan$a_max - quality_scan$a_min
   
   # add proportion of 1st returns
-  quality_scan$p_1st   = quality_scan$n_1st / quality_scan$n_points
+  quality_scan$p_1st = quality_scan$n_1st / quality_scan$n_points
   
   # reorder layers (replaces relocate)
   quality_scan = quality_scan[[c("a_min", "a_max", "a_mean", "a_median", "a_range",
-                                 "n_points", "n_1st", "p_1st", "d_points", "d_1st")]]
+                                 "n_points", "n_1st", "n_ground", "p_1st", "d_points", "d_1st", "d_ground")]]
   
   # save the metrics
   terra::writeRaster(quality_scan, filename = path_quality_scan,
@@ -651,7 +653,8 @@ f.rasters_initial = function(
 f.classify = function(
     path_L1_tiles,
     opt_filter,
-    CRS_site,
+    # CRS_site,
+    opt_ivf,
     path_dtm,
     path_dsm_highest,
     path_dsm_tin,
@@ -666,24 +669,24 @@ f.classify = function(
     path_chm_tin,
     path_chm_lspikefree
 ) {
-  
+
+    
+  ###############################################
   # reset or keep provider's noise classification
   if (opt_reset_noise == TRUE) {
-    NOISE = 
+    opt_noise = 
       # reset provider's classification to 1
       lasR::edit_attribute(filter = "Classification %in% 7 18", attribute = "Classification", value = 1)
     } else {
-    NOISE = 
-      # set provider's noise classification to class 18 (high noise)
+    opt_noise = 
+      # set provider's noise classification to class 19 (high noise)
       edit_attribute(filter = "Classification %in% 7 18", attribute = "Classification", value = 18)
   }
   
-  PIPELINE = lasR::reader_las(filter = opt_filter) + 
-    
-    lasR::set_crs(CRS_site) +
+  PIPELINE = lasR::reader_las(filter = opt_filter_read) + 
     
     # either keep provider's noise classification or reset it to class 1
-    NOISE +
+    opt_noise +
     
     # reset points not classified as water or built environment
     lasR::edit_attribute(filter = lasR::drop_class(c(6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)),
@@ -698,7 +701,7 @@ f.classify = function(
     # classify points as noise if there are fewer than 100 points within their 27 adjacent
     # thin slice voxels; this filter is for persistent, dense, high and belowground noise.
     # classify as 19 because two subsequent noise classification steps produce empty tiles in lasR
-    lasR::classify_with_ivf(res = c(24, 24, 2), n = 100L, class = 18L) +
+    lasR::classify_with_ivf(res = opt_ivf[[1]], n = opt_ivf[[2]], class = 18L) +
     
     # # classify points as noise with the statistical outlier filter
     # lasR::classify_with_sor(k = 48, m = 12, class = 18L) +
@@ -708,11 +711,11 @@ f.classify = function(
     
     # classify ground returns with the progressive TIN densification
     lasR::classify_with_ptd(
-      res = 25,
-      angle = opt_slope,
-      distance = 2,
+      res = opt_ptd[[1]], #25,
+      angle = opt_ptd[[2]],
+      distance = opt_ptd[[3]],
       filter = drop_noise(),
-      spacing = 0.25,
+      spacing = opt_ptd[[4]], #0.25,
       class = 2L
     ) +
     
@@ -725,8 +728,14 @@ f.classify = function(
     edit_attribute(filter = "HAG > 115", attribute = "Classification", value = 18) +
     
     # write the point clouds with ground and noise points classified
-    lasR::write_copc(paste0(path_L1_tiles, "/*.copc.laz")
+    lasR::write_copc(path_L1_tiles #paste0(path_L1_tiles, "/*.copc.laz")
     ) +
+    
+    # scan_quality raster again, for filtered points, angle and pulse density 
+    # scan_quality
+    # classification
+    # dtm
+    # d_ground
     
     # dtm_provider; terrain Z values from triangulation of data provider’s classification
     lasR::dtm(res = 1
