@@ -557,6 +557,8 @@ f.rasters_initial = function(
     opt_cores
 ) {
   
+  
+  
   PIPELINE = lasR::reader_las(#filter = opt_filter_read
     ) +
     
@@ -581,10 +583,15 @@ f.rasters_initial = function(
     lasR::rasterize(1, operators = c("z_count"),
                               filter = lasR::keep_ground_and_water()) +
     
+    # count the number of low noise points in each cell, RUN$rasterize.4
+    # from the PTD classification OR from provider's, which has a different meaning
+    lasR::rasterize(1, "z_count",
+                    filter = keep_class(7)) +
+    
     # retain the highest point for classification raster
     lasR::filter_with_grid(1, operator = "max") +
     
-    # classification_provider, RUN$rasterize.4
+    # classification_provider, RUN$rasterize.5
     lasR::rasterize(1, operators = "c_max", filter = "", ofile = path_classification_provider)
   
   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
@@ -606,6 +613,10 @@ f.rasters_initial = function(
   names(RUN$rasterize.1) = c("a_min", "a_max", "a_mean", "a_median", "n_points")
   names(RUN$rasterize.2) = c("n_1st")
   names(RUN$rasterize.3) = c("n_ground")
+  names(RUN$rasterize.4) = c("n_lownoise")
+  # replace NaN with 0
+  RUN$rasterize.3[is.nan(RUN$rasterize.3) & RUN$rasterize.1$n_points >= 0] <- 0
+  RUN$rasterize.4[is.nan(RUN$rasterize.4) & RUN$rasterize.1$n_points >= 0] <- 0
   
   # define a circular window with a 15 m radius
   window = terra::focalMat(RUN$rasterize.1,
@@ -613,8 +624,11 @@ f.rasters_initial = function(
                            type = "circle",
                            fillNA = TRUE)
   
-  d = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3) %>%
-    tidyterra::select(n_1st, n_points, n_ground) %>%
+  p_lownoise = RUN$rasterize.3 / (RUN$rasterize.3 + RUN$rasterize.4)
+  names(p_lownoise) = "p_lownoise"
+  
+  d = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3, RUN$rasterize.4, p_lownoise) %>%
+    tidyterra::select(n_1st, n_points, n_ground, n_lownoise) %>%
     terra::ifel(is.na(.), 0, .) %>%
     terra::focal(w = window,
                  fun = "sum",
@@ -623,11 +637,12 @@ f.rasters_initial = function(
                  fillvalue = 0) %>%
     tidyterra::rename("d_1st" = "n_1st",
                       "d_points" = "n_points",
-                      "d_ground" = "n_ground") 
+                      "d_ground" = "n_ground",
+                      "d_lownoise" = "n_lownoise") 
   
   d = terra::mask(d, d[["d_points"]] > 0, maskvalues = FALSE)
   
-  quality_scan = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3, d)
+  quality_scan = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3, RUN$rasterize.4, d)
   
   # add the range of scan angles
   quality_scan$a_range = quality_scan$a_max - quality_scan$a_min
@@ -637,7 +652,8 @@ f.rasters_initial = function(
   
   # reorder layers (replaces relocate)
   quality_scan = quality_scan[[c("a_min", "a_max", "a_mean", "a_median", "a_range",
-                                 "n_points", "n_1st", "n_ground", "p_1st", "d_points", "d_1st", "d_ground")]]
+                                 "n_points", "n_1st", "p_1st", "d_points", "d_1st", "d_ground", 
+                                 "d_lownoise", "p_lownoise")]]
   
   # save the metrics
   terra::writeRaster(quality_scan, filename = path_quality_scan,
@@ -655,6 +671,7 @@ f.classify = function(
     opt_filter,
     # CRS_site,
     opt_ivf,
+    opt_ptd,
     path_dtm,
     path_dsm_highest,
     path_dsm_tin,
@@ -680,7 +697,7 @@ f.classify = function(
     } else {
     opt_noise = 
       # set provider's noise classification to class 19 (high noise)
-      edit_attribute(filter = "Classification %in% 7 18", attribute = "Classification", value = 18)
+      edit_attribute(filter = "Classification %in% 7 18", attribute = "Classification", value = 19)
   }
   
   PIPELINE = lasR::reader_las(filter = opt_filter_read) + 
@@ -704,7 +721,7 @@ f.classify = function(
     lasR::classify_with_ivf(res = opt_ivf[[1]], n = opt_ivf[[2]], class = 18L) +
     
     # # classify points as noise with the statistical outlier filter
-    # lasR::classify_with_sor(k = 48, m = 12, class = 18L) +
+    lasR::classify_with_sor(k = 48, m = 12, class = 18L) +
     
     # change class 19 (provider's noise classification) to class 18 (high noise)
     edit_attribute(filter = "Classification == 19", attribute = "Classification", value = 18) +
@@ -737,18 +754,20 @@ f.classify = function(
     # dtm
     # d_ground
     
-    # dtm_provider; terrain Z values from triangulation of data provider’s classification
-    lasR::dtm(res = 1
-    ) +
+    # # dtm_provider; terrain Z values from triangulation of data provider’s classification
+    # lasR::dtm(res = 1
+    # ) +
     
     # dsm_highest.tif; the maximum Z value in each cell
     lasR::rasterize(res = 1,
                     operators = "max",
-                    filter = c(lasR::keep_first(), lasR::drop_noise())
+                    filter = c(lasR::keep_first()#, lasR::drop_noise()
+                               )
     ) +
     
-    # generate a triangulation of ground points within the limits
-    (tri = lasR::triangulate(filter = c(lasR::keep_first(), lasR::drop_noise()))) +
+    # generate a triangulation of first returns
+    (tri = lasR::triangulate(filter = c(lasR::keep_first()#, lasR::drop_noise()
+                                        ))) +
     
     # dsm_tin.tif; the maximum Z value in each cell
     lasR::rasterize(1,
@@ -764,13 +783,13 @@ f.classify = function(
       filter = c(lasR::keep_first(), lasR::drop_noise())
     ) +
     
-    # retain the highest point for the classification raster
-    lasR::filter_with_grid(1, operator = "max") +
-    
-    # classification.tif; workflow classification of each cell
-    lasR::rasterize(1, operators = "c_mode",
-                    filter = "",
-                    ofile = path_classification)
+    # # retain the highest point for the classification raster
+    # lasR::filter_with_grid(1, operator = "max") +
+    # 
+    # # classification.tif; workflow classification of each cell
+    # lasR::rasterize(1, operators = "c_mode",
+    #                 filter = "",
+    #                 ofile = path_classification)
   
   
   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
@@ -905,7 +924,7 @@ f.quality_ground = function (
     # count the number of ground points in each cell
     # from the PTD classification
     lasR::rasterize(1, "z_count",
-                    filter = keep_class(2)) +
+                    filter = keep_class(c(2, 9))) +
     # count the number of low noise points in each cell
     # from the PTD classification
     lasR::rasterize(1, "z_count",
@@ -1370,3 +1389,22 @@ f.quadrats = function(
   }
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+test = readLAScatalog(path_02_input)
+opt_filter(test) = opt_filter
+
+
+pipeline = reader_las(filter = opt_filter) +
+  lasR::delete_points(filter = keep_first()) +
+  lasR::info()
+
+exec(pipeline, on = test)
+
+test = readLAScatalog(path_02_input)
+
+pipeline = reader_las(filter = "") +
+  lasR::info()
+
+exec(pipeline, on = test)
+
