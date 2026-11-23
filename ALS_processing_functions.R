@@ -547,6 +547,7 @@ f.outline = function(
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate rasters from the provider's classification ##########################
 f.rasters_initial = function(
+    input_pipeline = NULL,
     path_02_input,
     path_dtm_provider,
     # CRS_site,
@@ -556,12 +557,18 @@ f.rasters_initial = function(
     # opt_select,
     opt_cores
 ) {
-  
-  
-  
   PIPELINE = lasR::reader_las(#filter = opt_filter_read
     ) +
-    
+  if (!is.null(input_pipeline)){
+    initial_step = input_pipeline
+  }
+  else{
+    initial_step = lasR::reader_las(#filter = opt_filter_read
+      ) 
+  }
+  
+  PIPELINE = initial_step +
+
     # lasR::set_crs(CRS_site) +
     
     # dtm_provider, RUN$rasterize
@@ -596,7 +603,7 @@ f.rasters_initial = function(
   
   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
   # # drop empty chunks
-  # CTG = CTG[CTG$Number.of.point.records > 0]
+  CTG = CTG[CTG$Number.of.point.records > 0]
   
   # # chunk size
   # opt_chunk_size(CTG) = opt_chunk
@@ -606,7 +613,7 @@ f.rasters_initial = function(
   # run the pipeline
   RUN = lasR::exec(PIPELINE,
                    on = CTG,
-                   ncores = lasR::concurrent_files(opt_cores),
+                   ncores = opt_cores,
                    progress = TRUE)
   
   # rename layers before combining
@@ -624,10 +631,10 @@ f.rasters_initial = function(
                            type = "circle",
                            fillNA = TRUE)
   
-  p_lownoise = RUN$rasterize.3 / (RUN$rasterize.3 + RUN$rasterize.4)
-  names(p_lownoise) = "p_lownoise"
+  # p_lownoise = RUN$rasterize.4 / (RUN$rasterize.3 + RUN$rasterize.4)
+  # names(p_lownoise) = "p_lownoise"
   
-  d = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3, RUN$rasterize.4, p_lownoise) %>%
+  d = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3, RUN$rasterize.4) %>%
     tidyterra::select(n_1st, n_points, n_ground, n_lownoise) %>%
     terra::ifel(is.na(.), 0, .) %>%
     terra::focal(w = window,
@@ -638,17 +645,20 @@ f.rasters_initial = function(
     tidyterra::rename("d_1st" = "n_1st",
                       "d_points" = "n_points",
                       "d_ground" = "n_ground",
-                      "d_lownoise" = "n_lownoise") 
+                      "d_lownoise" = "n_lownoise")
   
   d = terra::mask(d, d[["d_points"]] > 0, maskvalues = FALSE)
   
   quality_scan = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3, RUN$rasterize.4, d)
+
+  quality_scan$p_lownoise = quality_scan$d_lownoise / (quality_scan$d_ground + quality_scan$d_lownoise)
   
   # add the range of scan angles
   quality_scan$a_range = quality_scan$a_max - quality_scan$a_min
   
   # add proportion of 1st returns
   quality_scan$p_1st = quality_scan$n_1st / quality_scan$n_points
+  
   
   # reorder layers (replaces relocate)
   quality_scan = quality_scan[[c("a_min", "a_max", "a_mean", "a_median", "a_range",
@@ -662,7 +672,7 @@ f.rasters_initial = function(
                      gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
                      overwrite = TRUE)
   
-  }
+}
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # classify the point cloud and produce L1 and L2 outputs #######################
@@ -1387,24 +1397,3 @@ f.quadrats = function(
       }
     }
   }
-
-#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-
-test = readLAScatalog(path_02_input)
-opt_filter(test) = opt_filter
-
-
-pipeline = reader_las(filter = opt_filter) +
-  lasR::delete_points(filter = keep_first()) +
-  lasR::info()
-
-exec(pipeline, on = test)
-
-test = readLAScatalog(path_02_input)
-
-pipeline = reader_las(filter = "") +
-  lasR::info()
-
-exec(pipeline, on = test)
-
