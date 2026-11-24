@@ -688,7 +688,6 @@ f.dsm = function(
     path_dsm_tin,
     path_dsm_lspikefree,
     # path_classification,
-    path_L1_tiles,
     opt_chunk,
     # opt_attributes,
     opt_cores,
