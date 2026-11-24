@@ -1141,28 +1141,28 @@ f.quality_ground = function (
 f.masks = function (
     path_masks,
     path_chm_lspikefree,
-    path_quality_ground,
-    path_classification,
     path_quality_scan
+    path_classification
+
 ) {
   
   # load in the clean CHM to match extents to
   chm = rast(path_chm_lspikefree)
   
-  ground = rast(path_quality_ground)
-  mask_ground = c(terra::as.int(ground$d_ground == 0),
-                  terra::as.int(ground$p_lownoise > (1/3)))
+  quality_scan = rast(path_quality_scan)
+  mask_ground = c(terra::as.int(quality_scan$d_ground == 0),
+                  terra::as.int(quality_scan$p_lownoise > (1/3)))
   names(mask_ground) = c("mask_noground", "mask_unstabledtm")
   mask_ground = terra::crop(mask_ground, chm, extend = TRUE)
   
-  cls = rast(path_classification)
+  classification = rast(path_classification)
   mask_built = terra::as.int(cls$c_mode %in% c(6, 13, 14, 15, 16, 17))
   names(mask_built) = "mask_built"
   mask_built = terra::crop(mask_built, chm, extend = TRUE)
   
-  scan = rast(path_quality_scan)
-  mask_pd = c(terra::as.int(scan$d_1st < 2),
-              terra::as.int(scan$d_1st < 4))
+
+  mask_pd = c(terra::as.int(quality_scan$d_1st < 2),
+              terra::as.int(quality_scan$d_1st < 4))
   names(mask_pd) = c("mask_pd02", "mask_pd04")
   mask_pd = terra::crop(mask_pd, chm, extend = TRUE)
   
