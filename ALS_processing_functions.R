@@ -735,7 +735,7 @@ f.dsm = function(
     #                 ofile = path_classification)
     
     
-    CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
+    CTG = suppressMessages(lidR::readLAScatalog(path_L1_tiles))
   # drop empty chunks
   CTG = CTG[CTG$Number.of.point.records > 0]
   
