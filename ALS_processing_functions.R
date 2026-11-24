@@ -674,6 +674,183 @@ f.rasters_initial = function(
   
 }
 
+
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# classify the point cloud and produce L1 and L2 outputs #######################
+f.dsm = function(
+    path_L1_tiles,
+    opt_filter,
+    # CRS_site,
+    # opt_ivf,
+    # opt_ptd,
+    path_dtm,
+    path_dsm_highest,
+    path_dsm_tin,
+    path_dsm_lspikefree,
+    # path_classification,
+    path_L1_tiles,
+    opt_chunk,
+    # opt_attributes,
+    opt_cores,
+    # path_quality_scan,
+    path_chm_highest,
+    path_chm_tin,
+    path_chm_lspikefree
+) {
+  
+  
+  PIPELINE = lasR::reader_las(filter = opt_filter) + 
+    
+    # dsm_highest.tif; the maximum Z value in each cell
+    lasR::rasterize(res = 1,
+                    operators = "max",
+                    filter = c(lasR::keep_first()#, lasR::drop_noise()
+                    )
+    ) +
+    
+    # generate a triangulation of first returns
+    (tri = lasR::triangulate(filter = c(lasR::keep_first()#, lasR::drop_noise()
+    ))) +
+    
+    # dsm_tin.tif; the maximum Z value in each cell
+    lasR::rasterize(1,
+                    operators = tri
+    ) +
+    
+    # dsm_lspikefree.tif: triangulation of Z values from spike-free algorithm
+    lasR::spikefree(
+      res = 1,
+      # locally adaptive from Fischer et al.
+      freeze_distance = 0,
+      height_buffer = 0.5,
+      filter = c(lasR::keep_first(), lasR::drop_noise())
+    ) +
+    
+    # # retain the highest point for the classification raster
+    # lasR::filter_with_grid(1, operator = "max") +
+    # 
+    # # classification.tif; workflow classification of each cell
+    # lasR::rasterize(1, operators = "c_mode",
+    #                 filter = "",
+    #                 ofile = path_classification)
+    
+    
+    CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
+  # drop empty chunks
+  CTG = CTG[CTG$Number.of.point.records > 0]
+  
+  # # chunk size
+  # opt_chunk_size(CTG) = opt_chunk
+  # # read in only selected attributes
+  # opt_select(CTG) = opt_attributes
+  # # buffer size
+  # opt_chunk_buffer(CTG) = 25
+  
+  # run the pipeline         
+  RUN = lasR::exec(PIPELINE,
+                   on = CTG,
+                   ncores = opt_cores,
+                   progress = TRUE)
+  
+  # read in the scan quality raster, retain pixels with local pulse density >= 2
+  quality_scan_mask = terra::rast(path_quality_scan, lyrs = "d_1st") %>% 
+    terra::clamp(lower = 4, values = FALSE)
+  
+  # crop the DTM to areas with pulse density >= 2
+  dtm = RUN$rasterize %>% 
+    terra::crop(quality_scan_mask, 
+                mask = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(dtm, "dtm")
+  # write the raster to the _L2 folder
+  writeRaster(dtm,
+              filename =  path_dtm,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+              overwrite = TRUE)
+  
+  # crop the DSMs to areas with pulse density >= 2
+  dsm_highest = RUN$rasterize.1 %>% 
+    terra::crop(quality_scan_mask, 
+                mask = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(dsm_highest, "dsm_highest")
+  # write the raster to the _L2 folder
+  writeRaster(dsm_highest,
+              filename =  path_dsm_highest,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+              overwrite = TRUE)
+  
+  dsm_tin = RUN$rasterize.2 %>% 
+    terra::crop(quality_scan_mask, 
+                mask = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(dsm_tin, "dsm_tin")
+  # write the raster to the _L2 folder
+  writeRaster(dsm_tin,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+              overwrite = TRUE)
+  
+  dsm_lspikefree = RUN$spikefree %>% 
+    terra::crop(quality_scan_mask, 
+                mask = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(dsm_lspikefree, "dsm_lspikefree")
+  # write the raster to the _L2 folder
+  writeRaster(dsm_lspikefree, 
+              filename =  path_dsm_lspikefree,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+              overwrite = TRUE)
+  
+  # chm_highest.tif; the maximum normalized Z value (HAG) in each cell
+  chm_highest = (dsm_tin - dtm) %>% 
+    terra::clamp(lower = 0, values = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(chm_highest, "chm_highest")
+  # write the raster to the _L2 folder
+  writeRaster(chm_highest, 
+              filename =  path_chm_highest,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+              overwrite = TRUE)
+  
+  # chm_tin; triangulation of 1st-return HAG values in each cell
+  chm_tin = (dsm_tin - dtm) %>% 
+    terra::clamp(lower = 0, values = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(chm_tin, "chm_tin")
+  # write the raster to the _L2 folder
+  writeRaster(chm_tin, 
+              filename = path_chm_tin,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+              overwrite = TRUE)
+  
+  # chm_lspikefree.tif; triangulation of HAG from spike-free algorithm
+  chm_lspikefree = (dsm_lspikefree - dtm) %>% 
+    terra::clamp(lower = 0, values = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(chm_lspikefree, "chm_lspikefree")
+  # write the raster to the _L2 folder
+  writeRaster(chm_lspikefree, 
+              filename =  path_chm_lspikefree,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+              overwrite = TRUE)
+}
+
+
+
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # classify the point cloud and produce L1 and L2 outputs #######################
 f.classify = function(
