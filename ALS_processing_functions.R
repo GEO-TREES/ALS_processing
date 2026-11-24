@@ -1145,26 +1145,26 @@ f.masks = function (
     path_classification,
     path_quality_scan
 ) {
-    
+  
   # load in the clean CHM to match extents to
   chm = rast(path_chm_lspikefree)
   
-  mask_ground = rast(path_quality_ground) %>% 
-    tidyterra::mutate(mask_noground = if_else(d_ground == 0, 1, 0),
-                      mask_unstabledtm = if_else(p_lownoise > (1/3), 1, 0)) %>% 
-    tidyterra::select(mask_noground, mask_unstabledtm) %>% 
-    terra::crop(chm, extend = TRUE)
+  ground = rast(path_quality_ground)
+  mask_ground = c(terra::as.int(ground$d_ground == 0),
+                  terra::as.int(ground$p_lownoise > (1/3)))
+  names(mask_ground) = c("mask_noground", "mask_unstabledtm")
+  mask_ground = terra::crop(mask_ground, chm, extend = TRUE)
   
-  mask_built = rast(path_classification) %>%
-    tidyterra::mutate(mask_built = if_else(c_mode %in% c(6, 13, 14, 15, 16, 17), 1, 0))%>% 
-    tidyterra::select(mask_built) %>% 
-    terra::crop(chm, extend = TRUE)
+  cls = rast(path_classification)
+  mask_built = terra::as.int(cls$c_mode %in% c(6, 13, 14, 15, 16, 17))
+  names(mask_built) = "mask_built"
+  mask_built = terra::crop(mask_built, chm, extend = TRUE)
   
-  mask_pd = rast(path_quality_scan) %>%
-    tidyterra::mutate(mask_pd02 = if_else(d_1st < 2, 1, 0),
-                      mask_pd04 = if_else(d_1st < 4, 1, 0)) %>%
-    tidyterra::select(mask_pd02, mask_pd04) %>% 
-    terra::crop(chm, extend = TRUE)
+  scan = rast(path_quality_scan)
+  mask_pd = c(terra::as.int(scan$d_1st < 2),
+              terra::as.int(scan$d_1st < 4))
+  names(mask_pd) = c("mask_pd02", "mask_pd04")
+  mask_pd = terra::crop(mask_pd, chm, extend = TRUE)
   
   # combined all masks
   mask_combined = terra::app(c(mask_ground, mask_built, mask_pd), max)
@@ -1180,7 +1180,7 @@ f.masks = function (
               datatype = "INT1U",
               gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
-  }
+}
 
 
 
