@@ -378,13 +378,12 @@ aggregate_metrics_terrain = function(x, reso) {
     # reorder the columns to go elevation, slope, eastness, northness, TPI, SA
     m = c(m_mean#, m_sd, m_min, m_max
           ) |>    
-        relocate(starts_with("SA")) |>
-        relocate(starts_with("TPI")) |>
-        relocate(starts_with("northness")) |>
-        relocate(starts_with("eastness")) |>
-        relocate(starts_with("slope")) |>
-        relocate(starts_with("elevation"))
-        
+        dplyr::relocate(starts_with("SA")) |>
+        dplyr::relocate(starts_with("TPI")) |>
+        dplyr::relocate(starts_with("northness")) |>
+        dplyr::relocate(starts_with("eastness")) |>
+        dplyr::relocate(starts_with("slope")) |>
+        dplyr::relocate(starts_with("elevation"))
     
     return(m)
 
@@ -671,7 +670,6 @@ f.rasters_initial = function(
                      datatype = "FLT4S",
                      gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
                      overwrite = TRUE)
-  
 }
 
 
@@ -1186,7 +1184,10 @@ f.canopy = function(
     path_L3,
     path_chm_lspikefree,
     path_masks,
-    path_L1_tiles
+    path_L1_tiles,
+    opt_cores,
+    opt_resos = c(50, 100),
+    crs_scan
 ) {
   
   # # prevent GDAL from writing a separate metadata file
@@ -1207,7 +1208,7 @@ f.canopy = function(
   # keep non-noise 1st returns
   lidR::opt_filter(CTG) = "-drop_withheld -drop_class 18 -keep_first -thin_with_voxel 1"
   
-  plan(multisession, workers = opt_cores)
+  future::plan(future::multisession, workers = opt_cores)
   
   for (i in seq_along(opt_resos)) {
     
@@ -1219,7 +1220,9 @@ f.canopy = function(
     lidR::opt_chunk_buffer(CTG) = reso
     
     # generate some metrics from the point cloud
-    metrics_vox = lidR::pixel_metrics(CTG, ~metrics_canopy(z = HAG, z0 = 0, type = "las"), res = reso) 
+    metrics_vox = lidR::pixel_metrics(CTG, 
+                                      ~metrics_canopy(z = HAG, z0 = 0, type = "las"), 
+                                      res = reso)
     names(metrics_vox) = paste0(names(metrics_vox), "_vox")
     
     # match the extent of the chm to the metrics layer
@@ -1230,7 +1233,6 @@ f.canopy = function(
     mask_use = mask_combined %>% 
       terra::crop(metrics_vox, extend = TRUE) %>%
       terra::ifel(is.na(.), 1, .) 
-    
     
     metrics_chm = terra::aggregate(chm_use, fact = reso, fun = metrics_canopy, z0 = 0, type = "chm")
     # because the names don't transfer with the aggregate function, produce the names separately
@@ -1273,16 +1275,19 @@ f.canopy = function(
       # convert to polygons
       terra::as.polygons(aggregate = TRUE) |>
       # convert to sf
-      sf::st_as_sf(crs = CRS_site) |>
+      sf::st_as_sf(crs = crs_scan) |>
       # # make sure you have a multipolygon and not a geometrycollection
       sf::st_collection_extract("POLYGON") |>
       sf::st_cast("MULTIPOLYGON")
     
     # save the GPKG of the study area
     sf::st_write(obj = outline_metrics,
-                 dsn = paste0(path_L3, "/outline_", subsite, "_", reso, "m.gpkg"),
+                 dsn = paste0(path_L3, "/outline_", reso, "m.gpkg"),
                  delete_dsn = TRUE)
   }
+  
+  future::plan(future::sequential())
+  
   }
 
 
@@ -1292,9 +1297,9 @@ f.terrain = function(
     res_grid,
     path_terrain,
     path_dtm,
-    path_L3
-) {
-  
+    path_L3,
+    opt_resos = c(50, 100))
+{
   
   # ~~~ TERRAIN  
   # load in the DTM
@@ -1335,7 +1340,8 @@ f.terrain = function(
     c(tpi, sa)
   
   # write a raster with the terrain metrics
-  terra::writeRaster(terrain, filename = paste0(path_terrain, "/terrain.tif"),
+  terra::writeRaster(terrain, 
+                     filename = path_terrain,
                      filetype = "COG", 
                      datatype = "FLT4S",
                      gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
@@ -1361,7 +1367,8 @@ f.terrain = function(
     metrics_terrain = aggregate_metrics_terrain(x = terrain_use, reso = reso / res_terrain[1])
     
     # save the terrain metrics
-    write = terra::writeRaster(metrics_terrain, filename = paste0(path_terrain, "/metrics_terrain_", reso, "m.tif"), 
+    write = terra::writeRaster(metrics_terrain, 
+                               filename = file.path(paste0(path_L3, "/metrics_terrain_", reso, "m.tif")), 
                                filetype = "COG", 
                                datatype = "FLT4S",
                                gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
