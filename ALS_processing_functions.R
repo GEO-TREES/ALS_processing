@@ -1141,9 +1141,8 @@ f.quality_ground = function (
 f.masks = function (
     path_masks,
     path_chm_lspikefree,
-    path_quality_scan
+    path_quality_scan,
     path_classification
-
 ) {
   
   # load in the clean CHM to match extents to
@@ -1156,10 +1155,10 @@ f.masks = function (
   mask_ground = terra::crop(mask_ground, chm, extend = TRUE)
   
   classification = rast(path_classification)
-  mask_built = terra::as.int(cls$c_mode %in% c(6, 13, 14, 15, 16, 17))
+  mask_built = as.int(classification$c_max %in% c(6, 13, 14, 15, 16, 17))
+  mask_built[is.na(classification$c_max)] = NA
   names(mask_built) = "mask_built"
   mask_built = terra::crop(mask_built, chm, extend = TRUE)
-  
 
   mask_pd = c(terra::as.int(quality_scan$d_1st < 2),
               terra::as.int(quality_scan$d_1st < 4))
@@ -1167,9 +1166,8 @@ f.masks = function (
   mask_pd = terra::crop(mask_pd, chm, extend = TRUE)
   
   # combined all masks
-  mask_combined = terra::app(c(mask_ground, mask_built, mask_pd), max)
+  mask_combined = max(c(mask_ground, mask_built, mask_pd), na.rm = TRUE)
   names(mask_combined) = "mask_combined"
-  
   # combine into one spatraster
   masks = c(mask_ground, mask_built, mask_pd, mask_combined)
   
@@ -1181,9 +1179,6 @@ f.masks = function (
               gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
 }
-
-
-
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate L3 products (canopy metrics) ########################################
