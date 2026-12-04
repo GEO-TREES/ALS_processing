@@ -378,13 +378,12 @@ aggregate_metrics_terrain = function(x, reso) {
     # reorder the columns to go elevation, slope, eastness, northness, TPI, SA
     m = c(m_mean#, m_sd, m_min, m_max
           ) |>    
-        relocate(starts_with("SA")) |>
-        relocate(starts_with("TPI")) |>
-        relocate(starts_with("northness")) |>
-        relocate(starts_with("eastness")) |>
-        relocate(starts_with("slope")) |>
-        relocate(starts_with("elevation"))
-        
+        dplyr::relocate(starts_with("SA")) |>
+        dplyr::relocate(starts_with("TPI")) |>
+        dplyr::relocate(starts_with("northness")) |>
+        dplyr::relocate(starts_with("eastness")) |>
+        dplyr::relocate(starts_with("slope")) |>
+        dplyr::relocate(starts_with("elevation"))
     
     return(m)
 
@@ -546,51 +545,283 @@ f.outline = function(
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate rasters from the provider's classification ##########################
-f.rasters_provider = function(
-    path_dtm_provider,
-    CRS_site,
-    path_classification_provider,
+f.rasters_initial = function(
+    input_pipeline = NULL,
     path_02_input,
-    opt_chunk,
-    opt_select,
+    path_dtm_provider,
+    # CRS_site,
+    path_classification_provider,
+    path_quality_scan,
+    # opt_chunk,
+    # opt_select,
     opt_cores
 ) {
+  PIPELINE = lasR::reader_las(#filter = opt_filter_read
+    ) +
+  if (!is.null(input_pipeline)){
+    initial_step = input_pipeline
+  }
+  else{
+    initial_step = lasR::reader_las(#filter = opt_filter_read
+      ) 
+  }
   
-  PIPELINE = lasR::reader_las(filter = opt_filter) +
+  PIPELINE = initial_step +
+
+    # lasR::set_crs(CRS_site) +
     
-    lasR::set_crs(CRS_site) +
-    
-    # dtm_provider
+    # dtm_provider, RUN$rasterize
     lasR::dtm(res = 1, ofile = path_dtm_provider) +
+    
+    # quality_scan metrics, RUN$rasterize.1
+    lasR::rasterize(1, operators = c("|a|_min", "|a|_max", "|a|_mean", "|a|_median",
+                                     "z_count"),
+                    filter = "") +
+    
+    # # quality_scan metrics (use i so that the)
+    # lasR::rasterize(c(1, 15), operators = c("i_count")) +
+
+    # quality_scan metrics, RUN$rasterize.2
+    lasR::rasterize(1, operators = c("z_count"),
+                            filter = lasR::keep_first()) +
+
+    # number of ground, RUN$rasterize.3, count to be divided later
+    lasR::rasterize(1, operators = c("z_count"),
+                              filter = lasR::keep_ground_and_water()) +
+    
+    # count the number of low noise points in each cell, RUN$rasterize.4
+    # from the PTD classification OR from provider's, which has a different meaning
+    lasR::rasterize(1, "z_count",
+                    filter = keep_class(7)) +
     
     # retain the highest point for classification raster
     lasR::filter_with_grid(1, operator = "max") +
     
-    # classification_provider
+    # classification_provider, RUN$rasterize.5
     lasR::rasterize(1, operators = "c_max", filter = "", ofile = path_classification_provider)
   
   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
-  # drop empty chunks
+  # # drop empty chunks
   CTG = CTG[CTG$Number.of.point.records > 0]
   
-  # chunk size
-  opt_chunk_size(CTG) = opt_chunk
+  # # chunk size
+  # opt_chunk_size(CTG) = opt_chunk
   # read in only classification
   opt_select(CTG) = "xyzc"
   
   # run the pipeline
   RUN = lasR::exec(PIPELINE,
                    on = CTG,
-                   ncores = lasR::concurrent_files(opt_cores),
+                   ncores = opt_cores,
                    progress = TRUE)
-  }
+  
+  # rename layers before combining
+  names(RUN$rasterize.1) = c("a_min", "a_max", "a_mean", "a_median", "n_points")
+  names(RUN$rasterize.2) = c("n_1st")
+  names(RUN$rasterize.3) = c("n_ground")
+  names(RUN$rasterize.4) = c("n_lownoise")
+  # replace NaN with 0
+  RUN$rasterize.3[is.nan(RUN$rasterize.3) & RUN$rasterize.1$n_points >= 0] <- 0
+  RUN$rasterize.4[is.nan(RUN$rasterize.4) & RUN$rasterize.1$n_points >= 0] <- 0
+  
+  # define a circular window with a 15 m radius
+  window = terra::focalMat(RUN$rasterize.1,
+                           d = 15,
+                           type = "circle",
+                           fillNA = TRUE)
+  
+  # p_lownoise = RUN$rasterize.4 / (RUN$rasterize.3 + RUN$rasterize.4)
+  # names(p_lownoise) = "p_lownoise"
+  
+  d = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3, RUN$rasterize.4) %>%
+    tidyterra::select(n_1st, n_points, n_ground, n_lownoise) %>%
+    terra::ifel(is.na(.), 0, .) %>%
+    terra::focal(w = window,
+                 fun = "sum",
+                 na.policy = "omit",
+                 na.rm = TRUE,
+                 fillvalue = 0) %>%
+    tidyterra::rename("d_1st" = "n_1st",
+                      "d_points" = "n_points",
+                      "d_ground" = "n_ground",
+                      "d_lownoise" = "n_lownoise")
+  
+  d = terra::mask(d, d[["d_points"]] > 0, maskvalues = FALSE)
+  
+  quality_scan = c(RUN$rasterize.1, RUN$rasterize.2, RUN$rasterize.3, RUN$rasterize.4, d)
+
+  quality_scan$p_lownoise = quality_scan$d_lownoise / (quality_scan$d_ground + quality_scan$d_lownoise)
+  
+  # add the range of scan angles
+  quality_scan$a_range = quality_scan$a_max - quality_scan$a_min
+  
+  # add proportion of 1st returns
+  quality_scan$p_1st = quality_scan$n_1st / quality_scan$n_points
+  
+  
+  # reorder layers (replaces relocate)
+  quality_scan = quality_scan[[c("a_min", "a_max", "a_mean", "a_median", "a_range",
+                                 "n_points", "n_1st", "p_1st", "d_points", "d_1st", "d_ground", 
+                                 "d_lownoise", "p_lownoise")]]
+  
+  # save the metrics
+  terra::writeRaster(quality_scan, filename = path_quality_scan,
+                     filetype = "COG", 
+                     datatype = "FLT4S",
+                     gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+                     overwrite = TRUE)
+}
+
+
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# classify the point cloud and produce L1 and L2 outputs #######################
+f.dsm = function(
+    resolution,
+    path_L1_tiles,
+    # CRS_site,
+    # opt_ivf,
+    # opt_ptd,
+    path_dtm,
+    path_dsm_highest,
+    path_dsm_tin,
+    path_dsm_lspikefree,
+    # path_classification,
+    # opt_attributes,
+    opt_cores,
+    # path_quality_scan,
+    path_chm_highest,
+    path_chm_tin,
+    path_chm_lspikefree
+) {
+  
+  PIPELINE = lasR::reader_las(filter = c(lasR::keep_first(), lasR::drop_noise())) + 
+    
+    # dsm_highest.tif; the maximum Z value in each cell
+    lasR::rasterize(res = resolution, operators = "max") +
+    
+    # generate a triangulation of first returns
+    (tri = lasR::triangulate()) +
+    
+    # dsm_tin.tif; the maximum Z value in each cell
+    lasR::rasterize(resolution, operators = tri) +
+    
+    # dsm_lspikefree.tif: triangulation of Z values from spike-free algorithm
+    lasR::spikefree(
+      res = resolution,
+      # locally adaptive from Fischer et al.
+      freeze_distance = 0,
+      height_buffer = 0.5)
+    
+    # # retain the highest point for the classification raster
+    # lasR::filter_with_grid(1, operator = "max") +
+    # 
+    # # classification.tif; workflow classification of each cell
+    # lasR::rasterize(1, operators = "c_mode",
+    #                 filter = "",
+    #                 ofile = path_classification)
+    
+    
+  CTG = suppressMessages(lidR::readLAScatalog(path_L1_tiles))
+  # drop empty chunks
+  CTG = CTG[CTG$Number.of.point.records > 0]
+  
+  # run the pipeline         
+  RUN = lasR::exec(PIPELINE,
+                   on = CTG,
+                   ncores = opt_cores,
+                   progress = TRUE)
+  
+  dtm = terra::rast(path_dtm)
+  
+  # crop the DSMs to areas with pulse density >= 2
+  dsm_highest = RUN$rasterize %>% 
+    terra::crop(dtm, mask = TRUE, extend=T)
+  # fix the name of the raster layer
+  terra::set.names(dsm_highest, "dsm_highest")
+  # write the raster to the _L2 folder
+  terra::writeRaster(dsm_highest,
+                     filename =  path_dsm_highest,
+                     filetype = "COG", 
+                     datatype = "FLT4S",
+                     gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+                     overwrite = TRUE)
+  
+  dsm_tin = RUN$rasterize.1 %>% 
+    terra::crop(dtm, mask = TRUE, extend=T)
+  # fix the name of the raster layer
+  terra::set.names(dsm_tin, "dsm_tin")
+  # write the raster to the _L2 folder
+  terra::writeRaster(dsm_tin,
+                     filename =  path_dsm_tin,
+                     filetype = "COG", 
+                     datatype = "FLT4S",
+                     gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+                     overwrite = TRUE)
+  
+  dsm_lspikefree = RUN$spikefree %>% 
+    terra::crop(dtm, 
+                mask = TRUE, 
+                extend=T)
+  # fix the name of the raster layer
+  terra::set.names(dsm_lspikefree, "dsm_lspikefree")
+  # write the raster to the _L2 folder
+  terra::writeRaster(dsm_lspikefree,
+                     filename =  path_dsm_lspikefree,
+                     filetype = "COG", 
+                     datatype = "FLT4S",
+                     gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+                     overwrite = TRUE)
+  
+  # chm_highest.tif; the maximum normalized Z value (HAG) in each cell
+  chm_highest = (dsm_tin - dtm) %>% 
+    terra::clamp(lower = 0, values = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(chm_highest, "chm_highest")
+  # write the raster to the _L2 folder
+  writeRaster(chm_highest, 
+              filename =  path_chm_highest,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+              overwrite = TRUE)
+  
+  # chm_tin; triangulation of 1st-return HAG values in each cell
+  chm_tin = (dsm_tin - dtm) %>% 
+    terra::clamp(lower = 0, values = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(chm_tin, "chm_tin")
+  # write the raster to the _L2 folder
+  writeRaster(chm_tin, 
+              filename = path_chm_tin,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+              overwrite = TRUE)
+  
+  # chm_lspikefree.tif; triangulation of HAG from spike-free algorithm
+  chm_lspikefree = (dsm_lspikefree - dtm) %>% 
+    terra::clamp(lower = 0, values = TRUE)
+  # fix the name of the raster layer
+  terra::set.names(chm_lspikefree, "chm_lspikefree")
+  # write the raster to the _L2 folder
+  writeRaster(chm_lspikefree, 
+              filename = path_chm_lspikefree,
+              filetype = "COG", 
+              datatype = "FLT4S",
+              gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+              overwrite = TRUE)
+}
+
+
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # classify the point cloud and produce L1 and L2 outputs #######################
 f.classify = function(
     path_L1_tiles,
     opt_filter,
-    CRS_site,
+    # CRS_site,
+    opt_ivf,
+    opt_ptd,
     path_dtm,
     path_dsm_highest,
     path_dsm_tin,
@@ -605,24 +836,24 @@ f.classify = function(
     path_chm_tin,
     path_chm_lspikefree
 ) {
-  
+
+    
+  ###############################################
   # reset or keep provider's noise classification
   if (opt_reset_noise == TRUE) {
-    NOISE = 
+    opt_noise = 
       # reset provider's classification to 1
       lasR::edit_attribute(filter = "Classification %in% 7 18", attribute = "Classification", value = 1)
     } else {
-    NOISE = 
-      # set provider's noise classification to class 18 (high noise)
-      edit_attribute(filter = "Classification %in% 7 18", attribute = "Classification", value = 18)
+    opt_noise = 
+      # set provider's noise classification to class 19 (high noise)
+      edit_attribute(filter = "Classification %in% 7 18", attribute = "Classification", value = 19)
   }
   
-  PIPELINE = lasR::reader_las(filter = opt_filter) + 
-    
-    lasR::set_crs(CRS_site) +
+  PIPELINE = lasR::reader_las(filter = opt_filter_read) + 
     
     # either keep provider's noise classification or reset it to class 1
-    NOISE +
+    opt_noise +
     
     # reset points not classified as water or built environment
     lasR::edit_attribute(filter = lasR::drop_class(c(6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)),
@@ -637,21 +868,21 @@ f.classify = function(
     # classify points as noise if there are fewer than 100 points within their 27 adjacent
     # thin slice voxels; this filter is for persistent, dense, high and belowground noise.
     # classify as 19 because two subsequent noise classification steps produce empty tiles in lasR
-    lasR::classify_with_ivf(res = c(24, 24, 2), n = 100L, class = 18L) +
+    lasR::classify_with_ivf(res = opt_ivf[[1]], n = opt_ivf[[2]], class = 18L) +
     
     # # classify points as noise with the statistical outlier filter
-    # lasR::classify_with_sor(k = 48, m = 12, class = 18L) +
+    lasR::classify_with_sor(k = 48, m = 12, class = 18L) +
     
     # change class 19 (provider's noise classification) to class 18 (high noise)
     edit_attribute(filter = "Classification == 19", attribute = "Classification", value = 18) +
     
     # classify ground returns with the progressive TIN densification
     lasR::classify_with_ptd(
-      res = 25,
-      angle = opt_slope,
-      distance = 2,
+      res = opt_ptd[[1]], #25,
+      angle = opt_ptd[[2]],
+      distance = opt_ptd[[3]],
       filter = drop_noise(),
-      spacing = 0.25,
+      spacing = opt_ptd[[4]], #0.25,
       class = 2L
     ) +
     
@@ -664,21 +895,29 @@ f.classify = function(
     edit_attribute(filter = "HAG > 115", attribute = "Classification", value = 18) +
     
     # write the point clouds with ground and noise points classified
-    lasR::write_copc(paste0(path_L1_tiles, "/*.copc.laz")
+    lasR::write_copc(path_L1_tiles #paste0(path_L1_tiles, "/*.copc.laz")
     ) +
     
-    # dtm_provider; terrain Z values from triangulation of data provider’s classification
-    lasR::dtm(res = 1
-    ) +
+    # scan_quality raster again, for filtered points, angle and pulse density 
+    # scan_quality
+    # classification
+    # dtm
+    # d_ground
+    
+    # # dtm_provider; terrain Z values from triangulation of data provider’s classification
+    # lasR::dtm(res = 1
+    # ) +
     
     # dsm_highest.tif; the maximum Z value in each cell
     lasR::rasterize(res = 1,
                     operators = "max",
-                    filter = c(lasR::keep_first(), lasR::drop_noise())
+                    filter = c(lasR::keep_first()#, lasR::drop_noise()
+                               )
     ) +
     
-    # generate a triangulation of ground points within the limits
-    (tri = lasR::triangulate(filter = c(lasR::keep_first(), lasR::drop_noise()))) +
+    # generate a triangulation of first returns
+    (tri = lasR::triangulate(filter = c(lasR::keep_first()#, lasR::drop_noise()
+                                        ))) +
     
     # dsm_tin.tif; the maximum Z value in each cell
     lasR::rasterize(1,
@@ -694,13 +933,13 @@ f.classify = function(
       filter = c(lasR::keep_first(), lasR::drop_noise())
     ) +
     
-    # retain the highest point for the classification raster
-    lasR::filter_with_grid(1, operator = "max") +
-    
-    # classification.tif; workflow classification of each cell
-    lasR::rasterize(1, operators = "c_mode",
-                    filter = "",
-                    ofile = path_classification)
+    # # retain the highest point for the classification raster
+    # lasR::filter_with_grid(1, operator = "max") +
+    # 
+    # # classification.tif; workflow classification of each cell
+    # lasR::rasterize(1, operators = "c_mode",
+    #                 filter = "",
+    #                 ofile = path_classification)
   
   
   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
@@ -835,7 +1074,7 @@ f.quality_ground = function (
     # count the number of ground points in each cell
     # from the PTD classification
     lasR::rasterize(1, "z_count",
-                    filter = keep_class(2)) +
+                    filter = keep_class(c(2, 9))) +
     # count the number of low noise points in each cell
     # from the PTD classification
     lasR::rasterize(1, "z_count",
@@ -900,35 +1139,33 @@ f.quality_ground = function (
 f.masks = function (
     path_masks,
     path_chm_lspikefree,
-    path_quality_ground,
-    path_classification,
-    path_quality_scan
+    path_quality_scan,
+    path_classification
 ) {
-    
+  
   # load in the clean CHM to match extents to
   chm = rast(path_chm_lspikefree)
   
-  mask_ground = rast(path_quality_ground) %>% 
-    tidyterra::mutate(mask_noground = if_else(d_ground == 0, 1, 0),
-                      mask_unstabledtm = if_else(p_lownoise > (1/3), 1, 0)) %>% 
-    tidyterra::select(mask_noground, mask_unstabledtm) %>% 
-    terra::crop(chm, extend = TRUE)
+  quality_scan = rast(path_quality_scan)
+  mask_ground = c(terra::as.int(quality_scan$d_ground == 0),
+                  terra::as.int(quality_scan$p_lownoise > (1/3)))
+  names(mask_ground) = c("mask_noground", "mask_unstabledtm")
+  mask_ground = terra::crop(mask_ground, chm, extend = TRUE)
   
-  mask_built = rast(path_classification) %>%
-    tidyterra::mutate(mask_built = if_else(c_mode %in% c(6, 13, 14, 15, 16, 17), 1, 0))%>% 
-    tidyterra::select(mask_built) %>% 
-    terra::crop(chm, extend = TRUE)
-  
-  mask_pd = rast(path_quality_scan) %>%
-    tidyterra::mutate(mask_pd02 = if_else(d_1st < 2, 1, 0),
-                      mask_pd04 = if_else(d_1st < 4, 1, 0)) %>%
-    tidyterra::select(mask_pd02, mask_pd04) %>% 
-    terra::crop(chm, extend = TRUE)
+  classification = rast(path_classification)
+  mask_built = as.int(classification$c_max %in% c(6, 13, 14, 15, 16, 17))
+  mask_built[is.na(classification$c_max)] = NA
+  names(mask_built) = "mask_built"
+  mask_built = terra::crop(mask_built, chm, extend = TRUE)
+
+  mask_pd = c(terra::as.int(quality_scan$d_1st < 2),
+              terra::as.int(quality_scan$d_1st < 4))
+  names(mask_pd) = c("mask_pd02", "mask_pd04")
+  mask_pd = terra::crop(mask_pd, chm, extend = TRUE)
   
   # combined all masks
-  mask_combined = terra::app(c(mask_ground, mask_built, mask_pd), max)
+  mask_combined = max(c(mask_ground, mask_built, mask_pd), na.rm = TRUE)
   names(mask_combined) = "mask_combined"
-  
   # combine into one spatraster
   masks = c(mask_ground, mask_built, mask_pd, mask_combined)
   
@@ -939,10 +1176,7 @@ f.masks = function (
               datatype = "INT1U",
               gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
               overwrite = TRUE)
-  }
-
-
-
+}
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # generate L3 products (canopy metrics) ########################################
@@ -950,7 +1184,10 @@ f.canopy = function(
     path_L3,
     path_chm_lspikefree,
     path_masks,
-    path_L1_tiles
+    path_L1_tiles,
+    opt_cores,
+    opt_resos = c(50, 100),
+    crs_scan
 ) {
   
   # # prevent GDAL from writing a separate metadata file
@@ -971,7 +1208,7 @@ f.canopy = function(
   # keep non-noise 1st returns
   lidR::opt_filter(CTG) = "-drop_withheld -drop_class 18 -keep_first -thin_with_voxel 1"
   
-  plan(multisession, workers = opt_cores)
+  future::plan(future::multisession, workers = opt_cores)
   
   for (i in seq_along(opt_resos)) {
     
@@ -983,7 +1220,9 @@ f.canopy = function(
     lidR::opt_chunk_buffer(CTG) = reso
     
     # generate some metrics from the point cloud
-    metrics_vox = lidR::pixel_metrics(CTG, ~metrics_canopy(z = HAG, z0 = 0, type = "las"), res = reso) 
+    metrics_vox = lidR::pixel_metrics(CTG, 
+                                      ~metrics_canopy(z = HAG, z0 = 0, type = "las"), 
+                                      res = reso)
     names(metrics_vox) = paste0(names(metrics_vox), "_vox")
     
     # match the extent of the chm to the metrics layer
@@ -994,7 +1233,6 @@ f.canopy = function(
     mask_use = mask_combined %>% 
       terra::crop(metrics_vox, extend = TRUE) %>%
       terra::ifel(is.na(.), 1, .) 
-    
     
     metrics_chm = terra::aggregate(chm_use, fact = reso, fun = metrics_canopy, z0 = 0, type = "chm")
     # because the names don't transfer with the aggregate function, produce the names separately
@@ -1037,16 +1275,19 @@ f.canopy = function(
       # convert to polygons
       terra::as.polygons(aggregate = TRUE) |>
       # convert to sf
-      sf::st_as_sf(crs = CRS_site) |>
+      sf::st_as_sf(crs = crs_scan) |>
       # # make sure you have a multipolygon and not a geometrycollection
       sf::st_collection_extract("POLYGON") |>
       sf::st_cast("MULTIPOLYGON")
     
     # save the GPKG of the study area
     sf::st_write(obj = outline_metrics,
-                 dsn = paste0(path_L3, "/outline_", subsite, "_", reso, "m.gpkg"),
+                 dsn = paste0(path_L3, "/outline_", reso, "m.gpkg"),
                  delete_dsn = TRUE)
   }
+  
+  future::plan(future::sequential())
+  
   }
 
 
@@ -1056,9 +1297,9 @@ f.terrain = function(
     res_grid,
     path_terrain,
     path_dtm,
-    path_L3
-) {
-  
+    path_L3,
+    opt_resos = c(50, 100))
+{
   
   # ~~~ TERRAIN  
   # load in the DTM
@@ -1099,7 +1340,8 @@ f.terrain = function(
     c(tpi, sa)
   
   # write a raster with the terrain metrics
-  terra::writeRaster(terrain, filename = paste0(path_terrain, "/terrain.tif"),
+  terra::writeRaster(terrain, 
+                     filename = path_terrain,
                      filetype = "COG", 
                      datatype = "FLT4S",
                      gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
@@ -1125,7 +1367,8 @@ f.terrain = function(
     metrics_terrain = aggregate_metrics_terrain(x = terrain_use, reso = reso / res_terrain[1])
     
     # save the terrain metrics
-    write = terra::writeRaster(metrics_terrain, filename = paste0(path_terrain, "/metrics_terrain_", reso, "m.tif"), 
+    write = terra::writeRaster(metrics_terrain, 
+                               filename = file.path(paste0(path_L3, "/metrics_terrain_", reso, "m.tif")), 
                                filetype = "COG", 
                                datatype = "FLT4S",
                                gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
@@ -1298,5 +1541,3 @@ f.quadrats = function(
       }
     }
   }
-
-#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
