@@ -1,5 +1,157 @@
-A place to maintain code for processing ALS data for GEO-TREES sites and for integrating plot data and TLS data inputs. 
-Also a place to keep notebooks demonstrating data and processing appraoches. 
+The GEO-TREES airborne laser scanning (ALS) processing pipeline consists of open-source code to processes LAS/LAZ files to produce GEO-TREES data products.
+It is based on the Global Canopy Atlas (https://doi.org/10.1111/2041-210X.14416), relying heavily on lasR (https://r-lidar.github.io/lasR/index.html), lidR (https://r-lidar.github.io/lidRbook/), and terra (https://rspatial.github.io/terra/). 
+
+__DATA PRODUCTS__
+
+## Output Folder Structure
+
+```
+.
+├── _INFO.txt                  # data dictionary for output folder structure
+├── summary.csv                # summary of pipeline parameters and processes
+├── outline_localCRS.gpkg      # outline of the ALS acquisition, local CRS
+├── outline_WGS84.gpkg         # outline of the ALS acquisition, WGS84
+├── _L1/                       # Level 1: point clouds
+│   ├── _INFO_L1.txt           # data dictionary for L1 products
+│   ├── tiles/
+│   │   └── {site}_{Xmin}_{Ymin}.laz   # tiled, classified points with normalized HAG
+│   ├── plots/
+│   │   └── {plot_id}.laz              # points clipped to plot boundaries with 200 m buffer
+│   └── quadrats/
+│       └── {subplot_id}.laz           # cleaned points, clipped to quadrats within plots
+├── _L2/                       # Level 2: rasters
+│   ├── _INFO_L2.txt           # data dictionary for L2 products
+│   ├── chm_highest.tif        # maximum normalized Z value (HAG) in each cell
+│   ├── chm_tin.tif            # triangulation of 1st-return HAG values in each cell
+│   ├── chm_lspikefree.tif     # triangulation of HAG from spike-free algorithm
+│   ├── dsm_highest.tif        # maximum Z value in each cell
+│   ├── dsm_tin.tif            # triangulation of 1st-return Z values in each cell
+│   ├── dsm_lspikefree.tif     # triangulation of Z values from spike-free algorithm
+│   ├── dtm.tif                # terrain Z values from PTD
+│   ├── quality_scan.tif       # 1 m cells, multilayer (see below)
+│   ├── quality_ground.tif     # 1 m cells, multilayer (see below)
+│   └── masks.tif              # all masks combined, 1 m (see below)
+└── _L3/                       # Level 3: derived canopy metrics
+    ├── _INFO_L3.txt
+    ├── metrics_canopy_50m_masked.tif   # core canopy metrics, masked
+    ├── metrics_canopy_100m.tif         # core canopy metrics, 100 m grid cells
+    ├── metrics_canopy_50m.tif          # core canopy metrics, 50 m grid cells
+    ├── metrics_canopy_25m.tif          # core canopy metrics, 25 m grid cells (see below)
+    ├── outline_100m.gpkg               # outline of non-masked pixels, 100 m grid cells
+    ├── outline_500m.gpkg               # outline of non-masked pixels, 50 m grid cells
+    ├── outline_25m.gpkg                # outline of non-masked pixels, 25 m grid cells
+    ├── metrics_canopy_quadrats_10m.gpkg  # core canopy metrics by 100 m quadrat
+    ├── metrics_canopy_quadrats_50m.gpkg  # core canopy metrics by 50 m quadrat
+    └── metrics_canopy_quadrats_25m.gpkg  # core canopy metrics by 25 m quadrat
+```
+
+## Multilayer Raster Layers
+
+### `_L2/quality_scan.tif` (1 m cells)
+
+| Layer | Description |
+|-------|-------------|
+| `a_min` | Minimum absolute scan angle (degrees) |
+| `a_max` | Maximum absolute scan angle (degrees) |
+| `a_mean` | Mean absolute scan angle (degrees) |
+| `a_median` | Median absolute scan angle (degrees) |
+| `a_iqr` | Interquartile range of absolute scan angles (degrees) |
+| `n_points` | Number of points; point density (points / m²) |
+| `n_1st` | Number of 1st returns; pulse density (points / m²) |
+| `p_1st` | Proportion of 1st returns (%) |
+| `p_single` | Proportion of single returns (%) |
+| `p_intermediate` | Proportion of intermediate returns (%) |
+| `d_points` | Local point density within a 15 m moving window (points / m²) |
+| `d_1st` | Local 1st-return pulse density within a 15 m moving window (points / m²) |
+
+### `_L2/quality_ground.tif` (1 m cells)
+
+| Layer | Description |
+|-------|-------------|
+| `n_ground` | Number of ground returns (points / m²) |
+| `n_lownoise` | Proportion of 1st returns (%) |
+| `d_ground` | Local ground return density within a 15 m moving window (points / m²) |
+| `d_points` | Local low noise return density within a 15 m moving window (points / m²) |
+| `p_lownoise` | Proportion of low noise as a percentage of ground + low noise (%) |
+
+### `_L2/masks.tif` (1 m cells)
+
+| Layer | Description |
+|-------|-------------|
+| `mask_cloud` | Areas with persistent high noise |
+| `mask_noground` | Areas with no ground points within a 15 m radius |
+| `mask_unstabledtm` | Areas with high uncertainty in DTM values |
+| `mask_pd02` | Areas with < 2 pulses per m² |
+| `mask_pd04` | Areas with < 4 pulses per m² |
+| `mask_built` | Areas containing buildings or power lines |
+
+### `_L3/metrics_canopy_25m.tif`
+
+| Layer | Description |
+|-------|-------------|
+| `zq99_chm` | 99th percentile of CHM values |
+| `zq95_chm` | 95th percentile of CHM values |
+| `zq90_chm` | 90th percentile of CHM values |
+| `zq75_chm` | 75th percentile of CHM values |
+| `zq50_chm` | Median of CHM values |
+| `zq25_chm` | 25th percentile of CHM values |
+| `zmax_chm` | Maximum of CHM values |
+| `zmean_chm` | Mean of CHM values |
+| `zsd_chm` | Standard deviation of CHM values |
+| `zcvrobust_chm` | Robust coefficient of variation of CHM values |
+| `zskew_chm` | Skewness of CHM values |
+| `zkurt_chm` | Kurtosis of CHM values |
+| `CRR_chm` | Canopy relief ratio of CHM values |
+| `zabove2_vox` | Proportion of voxelized 1st returns above 2 m |
+| `zabove5_vox` | Proportion of voxelized 1st returns above 5 m |
+| `zabove10_vox` | Proportion of voxelized 1st returns above 10 m |
+| `VCI_vox` | Vertical complexity index of voxelized 1st returns |
+| `mask_combined` | Aggregated `mask_combined.tif` |
+
+
+DEVELOPERS:
+
+  Fabian Jörg Fischer, Tommaso Jucker, Karl Montalban, Samuel Grubinger",
+
+ADDITIONAL CONTRIBUTORS TO DEVELOPMENT:",
+
+  Toby Jackson, Greg Vincent, Becky Morgan, Nicolas Labriere",
+  Andres Gonzalez-Moreno, Jerome Chave, Maxime Rejou-Mechain",
+
+CITATION:
+
+  Fischer, F. J., Jackson, T., Vincent, G., & Jucker, T. 2024.",
+  Robust characterisation of forest structure from airborne laser",
+  scanning — A systematic assessment and sample workflow for ecologists.",
+  Methods in Ecology and Evolution. https://doi.org/10.1111/2041-210"
+
+GENERAL TIPS FOR PROCESSING:
+
+1. A metadata file (_metadata.csv) should be provided: this file will be used
+to update information that can not be directly extracted from the scan. Key
+information is: data citation/website/contact + coordinate reference system
+(EPSG code) + temporal acquisition range (minimum and maximum date). An
+example is provided with the test data.
+
+2. The folder structure in which las/laz files are stored should reflect
+the structure of the underlying acquisitions, i.e., a folder should only
+contain las/laz files that have been acquired at the same site and during the
+same time period and in the same coordinate system. The pipeline will separate
+spatially distinct geo-units, but not check temporal ranges.
+
+3. None of the data files (laz/las) should have path lengths > 260 characters,
+particularly when using multiple nested folders. Oddly, copy operations will
+fail on Windows when this limit is exceeded, and there does not seem to be an
+easy work-around.
+
+4. The temporary folder (tmpdir) where data are processed should never be on a
+synchronized drive or external hard drive, otherwise processing might be slow
+
+5. When multi-processing, the maximum number of cores should be determined by
+the number of physical cores, not logical ones. The script will check this and
+throw a warning if not true. However, this warning can be safely ignored in
+some cases where (virtual machines, cloud processing)
+
 
 To run the ALS processing pipeline on a local system:
 1. Clone the repository.
