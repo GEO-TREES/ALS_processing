@@ -1,9 +1,15 @@
+# THE GEO-TREES PIPELINE
 The GEO-TREES airborne laser scanning (ALS) processing pipeline consists of open-source code to processes LAS/LAZ files to produce GEO-TREES data products.
 It is based on the Global Canopy Atlas (https://doi.org/10.1111/2041-210X.14416), relying heavily on lasR (https://r-lidar.github.io/lasR/index.html), lidR (https://r-lidar.github.io/lidRbook/), and terra (https://rspatial.github.io/terra/). 
 
-__DATA PRODUCTS__
+## DATA PRODUCTS
+### <ins>DATA LEVELS</ins>
 
-## Output Folder Structure
+__L1 data__ are processed point clouds; tiled, classified LAZ files with normalized height stored in an attribute HAG (height above ground).  
+__L2 data__ are are raster produced derived from the processed point cloud; digital surface models (DSM), digital terrain models (DTM), canopy height model (CHM), layers describing characteristics of the scan (e.g. pulse density, scan angle) and the topography (e.g. slope, aspect).  
+__L3 data__ are aggregated metrics derived from L2 products; statistical descriptors of canopy structure (e.g. height percentiles). 
+
+### <ins>OUTPUT STRUCTURE</ins>
 
 ```
 .
