@@ -51,9 +51,9 @@ __L3 data__ are aggregated metrics derived from L2 products; statistical descrip
     └── metrics_canopy_quadrats_25m.gpkg  # core canopy metrics by 25 m quadrat
 ```
 
-## Multilayer Raster Layers
+### <ins>MULTILAYER RASTERS</ins>
 
-### `_L2/quality_scan.tif` (1 m cells)
+#### `_L2/quality_scan.tif`
 
 | Layer | Description |
 |-------|-------------|
@@ -70,7 +70,7 @@ __L3 data__ are aggregated metrics derived from L2 products; statistical descrip
 | `d_points` | Local point density within a 15 m moving window (points / m²) |
 | `d_1st` | Local 1st-return pulse density within a 15 m moving window (points / m²) |
 
-### `_L2/quality_ground.tif` (1 m cells)
+#### `_L2/quality_ground.tif`
 
 | Layer | Description |
 |-------|-------------|
@@ -80,7 +80,7 @@ __L3 data__ are aggregated metrics derived from L2 products; statistical descrip
 | `d_points` | Local low noise return density within a 15 m moving window (points / m²) |
 | `p_lownoise` | Proportion of low noise as a percentage of ground + low noise (%) |
 
-### `_L2/masks.tif` (1 m cells)
+#### `_L2/masks.tif`
 
 | Layer | Description |
 |-------|-------------|
@@ -91,7 +91,7 @@ __L3 data__ are aggregated metrics derived from L2 products; statistical descrip
 | `mask_pd04` | Areas with < 4 pulses per m² |
 | `mask_built` | Areas containing buildings or power lines |
 
-### `_L3/metrics_canopy_25m.tif`
+#### `_L3/metrics_canopy_25m.tif`
 
 | Layer | Description |
 |-------|-------------|
