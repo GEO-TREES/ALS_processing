@@ -67,7 +67,17 @@ STAGE_3 produces L3 products (aggregated metrics describing canopy structure at 
 
    Open `dtm.tif` and `chm_lspikefree.tif` and look for holes or spikes.
 
-**Next:** run Stage 2 (quality assessment), then Stage 3 (canopy metrics).
+7. **Run STAGE_2_assessment.** 
+
+9. **Check the quality_scan_assessment document.** 
+
+   Open `quality_scan_assessment_{site}.pdf` and see if the scan meets GEO-TREES standards.
+
+10. **Run STAGE_3_metrics.** 
+
+11. **Check the metrics.** 
+
+   Open `L3/metrics_canopy_50m.tif` and see if values fall within expected ranges.
 
 ## DATA PRODUCTS
 ### <ins>DATA LEVELS</ins>
