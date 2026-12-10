@@ -1,13 +1,39 @@
 # THE GEO-TREES PIPELINE
 The GEO-TREES airborne laser scanning (ALS) processing pipeline consists of open-source code to processes LAS/LAZ files to produce GEO-TREES data products.
-It is based on the Global Canopy Atlas (https://doi.org/10.1111/2041-210X.14416), relying heavily on lasR (https://r-lidar.github.io/lasR/index.html), lidR (https://r-lidar.github.io/lidRbook/), and terra (https://rspatial.github.io/terra/). 
+It is based on the Global Canopy Atlas (GCA, https://doi.org/10.1111/2041-210X.14416), relying heavily on lasR (https://r-lidar.github.io/lasR/index.html), lidR (https://r-lidar.github.io/lidRbook/), and terra (https://rspatial.github.io/terra/). It can be run locally or on the NASA/ESA Multi-Mission Algorithm and Analysis Platform (MAAP).
+
+## STAGES
+The pipeline is organized into three stages, which should be run in order. 
+
+### <ins>STAGE_1_processing</ins>
+
+STAGE_1 is an adaptation of the GCA. It takes raw point clouds as input and produces L1 products (processed point clouds), L2 products (derived rasters), and metadata. 
+
+### <ins>STAGE_2_assessment</ins>
+
+After initial processing is complete, the user uses STAGE_2 to perform three steps to assess the acquisition and processing: 
+
+&emsp;(1) check the geographic clustering and names of subsites,
+
+&emsp;(2) produce an automated __scan quality report__ to assess the scan characteristics (pulse density, scan angle, and overlap) of the ALS acquisition against GEO-TREES standards.
+
+&emsp;(3) optionally, sync the results to the correct buckets on MAAP
+
+### <ins>STAGE_1_processing</ins>
+
+STAGE_1 is an adaptation of the GCA. It takes raw point clouds as input and produces L1 products (processed point clouds), L2 products (derived rasters), and metadata. 
+
+## STEP BY STEP
+### <ins>DATA LEVELS</ins>
+
+__L1 data__ are processed point clouds; 
 
 ## DATA PRODUCTS
 ### <ins>DATA LEVELS</ins>
 
 __L1 data__ are processed point clouds; tiled, classified LAZ files with normalized height stored in an attribute HAG (height above ground).  
-__L2 data__ are are raster produced derived from the processed point cloud; digital surface models (DSM), digital terrain models (DTM), canopy height model (CHM), layers describing characteristics of the scan (e.g. pulse density, scan angle) and the topography (e.g. slope, aspect).  
-__L3 data__ are aggregated metrics derived from L2 products; statistical descriptors of canopy structure (e.g. height percentiles). 
+__L2 data__ are raster produced from the processed point cloud; digital surface models (DSM), digital terrain models (DTM), canopy height models (CHM), and layers describing characteristics of the scan (e.g. pulse density, scan angle) and the topography (e.g. slope, aspect).  
+__L3 data__ are aggregated metrics derived from L2 products; statistical descriptors of canopy structure (e.g. height percentiles), typically produced at the spatial resolution of aboveground biomass density mapping. 
 
 ### <ins>OUTPUT STRUCTURE</ins>
 
