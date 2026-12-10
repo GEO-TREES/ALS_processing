@@ -23,10 +23,51 @@ After initial processing is complete, the user uses STAGE_2 to perform three ste
 
 STAGE_3 produces L3 products (aggregated metrics describing canopy structure at the spatial resolution of biomass mapping). 
 
-## STEP BY STEP
-### <ins>DATA LEVELS</ins>
+## RUNNING THE PIPELINE
 
-__L1 data__ are processed point clouds; 
+1. **Clone the repository.** Clone or download the repository. You should have these files in the same folder:
+   - `STAGE_1_processing.R`
+   - `STAGE_2_assessment.R`
+   - `STAGE_3_metrics.R`
+   - `ALS_processing_functions_als2canopy.R`
+   - `ALS_processing_functions_geotrees.R`
+
+2. **Install the packages** (first time only). In the R console, run:
+
+   ```r
+   install.packages(c("lidR", "terra", "sf", "data.table", "rstudioapi"))
+   install.packages("lasR", repos = c("https://r-lidar.r-universe.dev",
+                                      "https://cloud.r-project.org"))
+   ```
+
+   If R later says a package is missing, install it with `install.packages()`.
+
+3. **Organize and check your data.**
+   - Make sure that the input `.laz` or `.las` files are all in one folder, that all come from the same acquisition, and that they share the same coordinate system.
+   - Optionally, prepare a `_metadata.csv` (citation, website, contact, EPSG code, first and last acquisition dates), following the example supplied with the test data.
+
+4. **Set key processing parameters.** Open `STAGE_1_processing.R` and change these under "Processing parameters":
+
+   | Setting | What to enter |
+   |---|---|
+   | `name_job` | A short name for the run |
+   | `type_file` | `"laz"` or `"las"` |
+   | `dir_dataset` | The folder of the raw ALS data to process; _01_raw for GEO-TREES |
+   | `dir_preprocessed_tiles` | The folder where the dataset will be tiled; _02_input for GEO-TREES  |
+   | `dir_processed` | The folder where outputs will be written; _03_output for GEO-TREES  |
+   | `tmpdir_processing` | A temporary folder on a local, unsynced drive |
+   | `n_cores` | No more than your number of physical cores |
+
+5. **Run STAGE_1_processing.** The run is finished when the `>` prompt returns without an error.
+
+6. **Check the results.** In `dir_processed`, look for:
+   - `summary.csv`
+   - `_L1/` (point clouds)
+   - `_L2/` (rasters)
+
+   Open `dtm.tif` and `chm_lspikefree.tif` and look for holes or spikes.
+
+**Next:** run Stage 2 (quality assessment), then Stage 3 (canopy metrics).
 
 ## DATA PRODUCTS
 ### <ins>DATA LEVELS</ins>
