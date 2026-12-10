@@ -19,9 +19,9 @@ After initial processing is complete, the user uses STAGE_2 to perform three ste
 
 &emsp;(3) optionally, sync the results to the correct buckets on MAAP
 
-### <ins>STAGE_1_processing</ins>
+### <ins>STAGE_3_metrics</ins>
 
-STAGE_1 is an adaptation of the GCA. It takes raw point clouds as input and produces L1 products (processed point clouds), L2 products (derived rasters), and metadata. 
+STAGE_3 produces L3 products (aggregated metrics describing canopy structure at the spatial resolution of biomass mapping). 
 
 ## STEP BY STEP
 ### <ins>DATA LEVELS</ins>
