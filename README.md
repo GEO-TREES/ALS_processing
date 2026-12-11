@@ -79,6 +79,32 @@ STAGE_3 produces L3 products (aggregated metrics describing canopy structure at 
 
    Open `L3/metrics_canopy_50m.tif` and see if values fall within expected ranges.
 
+GENERAL TIPS FOR PROCESSING:
+- A metadata file (_metadata.csv) should be provided: this file will be used
+to update information that can not be directly extracted from the scan. Key
+information is: data citation/website/contact + coordinate reference system
+(EPSG code) + temporal acquisition range (minimum and maximum date). An
+example is provided with the test data.
+
+- The folder structure in which las/laz files are stored should reflect
+the structure of the underlying acquisitions, i.e., a folder should only
+contain las/laz files that have been acquired at the same site and during the
+same time period and in the same coordinate system. The pipeline will separate
+spatially distinct geo-units, but not check temporal ranges.
+
+- None of the data files (laz/las) should have path lengths > 260 characters,
+particularly when using multiple nested folders. Oddly, copy operations will
+fail on Windows when this limit is exceeded, and there does not seem to be an
+easy work-around.
+
+- The temporary folder (tmpdir) where data are processed should never be on a
+synchronized drive or external hard drive, otherwise processing might be slow
+
+- When multi-processing, the maximum number of cores should be determined by
+the number of physical cores, not logical ones. The script will check this and
+throw a warning if not true. However, this warning can be safely ignored in
+some cases where (virtual machines, cloud processing)
+
 ## DATA PRODUCTS
 ### <ins>DATA LEVELS</ins>
 
@@ -194,47 +220,21 @@ __L3 data__ are aggregated metrics derived from L2 products; statistical descrip
 
 DEVELOPERS:
 
-  Fabian Jörg Fischer, Tommaso Jucker, Karl Montalban, Samuel Grubinger",
+  Fabian Jörg Fischer, Karl Montalban, Samuel Grubinger, Tommaso Jucker
 
-ADDITIONAL CONTRIBUTORS TO DEVELOPMENT:",
+ADDITIONAL CONTRIBUTORS TO DEVELOPMENT:
 
-  Toby Jackson, Greg Vincent, Becky Morgan, Nicolas Labriere",
-  Andres Gonzalez-Moreno, Jerome Chave, Maxime Rejou-Mechain",
+  Toby Jackson, Greg Vincent, Becky Morgan, Nicolas Labriere,
+  Andres Gonzalez-Moreno, Jerome Chave, Maxime Rejou-Mechain,
+  Jean-Romain Roussel
 
+<!-- 
 CITATION:
 
-  Fischer, F. J., Jackson, T., Vincent, G., & Jucker, T. 2024.",
+  Fischer, F. J., Jackson, T., Vincent, G., & Jucker, T. 2024.,
   Robust characterisation of forest structure from airborne laser",
   scanning — A systematic assessment and sample workflow for ecologists.",
   Methods in Ecology and Evolution. https://doi.org/10.1111/2041-210"
-
-GENERAL TIPS FOR PROCESSING:
-
-1. A metadata file (_metadata.csv) should be provided: this file will be used
-to update information that can not be directly extracted from the scan. Key
-information is: data citation/website/contact + coordinate reference system
-(EPSG code) + temporal acquisition range (minimum and maximum date). An
-example is provided with the test data.
-
-2. The folder structure in which las/laz files are stored should reflect
-the structure of the underlying acquisitions, i.e., a folder should only
-contain las/laz files that have been acquired at the same site and during the
-same time period and in the same coordinate system. The pipeline will separate
-spatially distinct geo-units, but not check temporal ranges.
-
-3. None of the data files (laz/las) should have path lengths > 260 characters,
-particularly when using multiple nested folders. Oddly, copy operations will
-fail on Windows when this limit is exceeded, and there does not seem to be an
-easy work-around.
-
-4. The temporary folder (tmpdir) where data are processed should never be on a
-synchronized drive or external hard drive, otherwise processing might be slow
-
-5. When multi-processing, the maximum number of cores should be determined by
-the number of physical cores, not logical ones. The script will check this and
-throw a warning if not true. However, this warning can be safely ignored in
-some cases where (virtual machines, cloud processing)
-
 
 To run the ALS processing pipeline on a local system:
 1. Clone the repository.
@@ -271,3 +271,4 @@ __TO DO:__
   > * Currently, combination SOR (low noise) and IVF (high, dense noise).
 - [ ] Systematic benmarking and recommendations for optimal PTD angle parameters.
 - [ ] Pipeline versioning. 
+-->
