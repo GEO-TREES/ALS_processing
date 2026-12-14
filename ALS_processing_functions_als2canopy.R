@@ -2314,6 +2314,11 @@ lasnoise = function(params_general, path_output = "", step = 3, isolated = 3, up
           lasR::classify_with_ivf(step, isolated)
         params_general$open_pipeline = params_general$open_pipeline +
           lasR::classify_with_ivf(res=c(24,24,2), n = isolated * 2, class = 19L)
+        # change class 19 (second noise pass) to class 18 (high noise)
+        params_general$open_pipeline = params_general$open_pipeline +
+          lasR::edit_attribute(filter = "Classification == 19",
+                               attribute = "Classification",
+                               value = 18)
         
       } else{
           params_general$open_pipeline = params_general$open_pipeline +

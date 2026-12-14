@@ -555,7 +555,6 @@ f.rasters_initial = function(
   # opt_chunk_size(CTG) = opt_chunk
   # read in only classification
   opt_select(CTG) = "xyzc"
-  opt_filter(CTG) = opt_filter
   
   # run the pipeline
   RUN = lasR::exec(PIPELINE,
