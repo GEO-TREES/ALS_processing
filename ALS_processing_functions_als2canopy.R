@@ -1118,13 +1118,13 @@ las2las.initial = function(params_general, metadata, size_tile, path_output = ""
                                          filter = "NumberOfReturns == 1")
     }
     
-    opt_filter = c(ifelse(!is.null(angle_lim), 
-                          paste("-drop_abs_scan_angle_above", 
-                                angle_lim, 
-                                sep = " "),
-                          ""),
-                   "classification %out% 7 18", # TO DO, COMMENT ?
-                   "-drop_withheld") # TO DO, COMMENT ?
+    # opt_filter = c(ifelse(!is.null(angle_lim), 
+    #                       paste("-drop_abs_scan_angle_above", 
+    #                             angle_lim, 
+    #                             sep = " "),
+    #                       ""),
+    #                "classification %out% 7 18", # TO DO, COMMENT ?
+    #                "-drop_withheld") # TO DO, COMMENT ?
     
     opt_attributes = c("Intensity", "ReturnNumber", "NumberOfReturns", 
                        "Synthetic", "Withheld", "Classification", 
@@ -1136,7 +1136,8 @@ las2las.initial = function(params_general, metadata, size_tile, path_output = ""
 
     epsg_code <- as.numeric(strsplit(metadata$acq_crs, split = ":")[[1]][2])
 
-    pipeline <-  lasR::reader(filter = opt_filter) + 
+    pipeline <-  lasR::reader(#filter = opt_filter
+      ) + 
       lasR::set_crs(epsg_code) + 
       lasR::keep_attributes(opt_attributes) +
       subsampling +
@@ -1541,7 +1542,7 @@ find.clusters_data2 = function(params_general, path_output = "", nbclusters_forc
   }
   
   ## 5. Output
-  writeVector(outlines_input, filename = file.path(params_general$path_data, "outlines_input.shp"), overwrite = TRUE)
+  # writeVector(outlines_input, filename = file.path(params_general$path_data, "outlines_input.shp"), overwrite = TRUE)
   
   return(list_params_general)
 }
@@ -2222,7 +2223,7 @@ lasduplicate = function(params_general, path_output = "",  update.path = TRUE){
                         pattern = "*.laz$", full.names = TRUE)
     # output_filename <- file.path(path_output, "*.laz")
     
-    pipeline = lasR::reader_las(filter = params_general$opt_filter_read) + 
+    pipeline = lasR::reader_las(filter = params_general$params_filter_read) + 
       
       # either keep provider's noise classification or reset it to class 1
       params_general$opt_overwrite_noise +
@@ -4577,7 +4578,7 @@ compute.sumstats_pc = function(params_general, path_output = "", resolution = 10
 # applied to every data subset and processing the las files in it
 # TODO: should be split into smaller chunks
 
-process.datasubset = function(path_lastools, path_tmp, path_input, path_output, path_02_input, type_file, addendum_name = "", metadata = NULL, retile = T, deduplicate = T, denoise = T, reclassify = T, resolution = 1, n_cores = 4, size_tile = 500, size_buffer = 25, cleanup = T, nbclusters_forced = NULL, force.utm = F, remove.buffer = F, remove.vlr = F, remove.evlr = F, factor_rescale = NULL, path_output_lazclean = "", path_output_laznorm = "", types_dsm = c("tin","spikefree", "lspikefree"), params_dsmadaptive = data.table(multi = 3.1, slope = 1.75, offset = 2.1), resolution_sumstatspc = c(25,100), estimate.laserpenetration = F, type_os = "automatic", type_architecture = "64", perturbation_max = 0.1, timeout_lspikefree_max = 600, overwrite.crs = F, use.blast2dem = F, is.stdtime = NA, height_lim = 125, angle_lim = NULL, class_rm = c(), exclass_rm = c(), force.type_point = NULL, logfile = "", checkpoint_step, reclassify_ground = T, reclassify_buildings = T, params_noise, params_ground, subsample_voxel_size = 0.25){
+process.datasubset = function(path_lastools, path_tmp, path_input, path_output, path_02_input, type_file, addendum_name = "", metadata = NULL, retile = T, deduplicate = T, denoise = T, reclassify = T, resolution = 1, n_cores = 4, size_tile = 500, size_buffer = 25, cleanup = T, nbclusters_forced = NULL, force.utm = F, remove.buffer = F, remove.vlr = F, remove.evlr = F, factor_rescale = NULL, path_output_lazclean = "", path_output_laznorm = "", types_dsm = c("tin","spikefree", "lspikefree"), params_dsmadaptive = data.table(multi = 3.1, slope = 1.75, offset = 2.1), resolution_sumstatspc = c(25,100), estimate.laserpenetration = F, type_os = "automatic", type_architecture = "64", perturbation_max = 0.1, timeout_lspikefree_max = 600, overwrite.crs = F, use.blast2dem = F, is.stdtime = NA, height_lim = 125, angle_lim = NULL, class_rm = c(), exclass_rm = c(), force.type_point = NULL, logfile = "", checkpoint_step, reclassify_ground = T, reclassify_buildings = T, params_filter_noise, params_filter_read, params_noise, params_ground, subsample_voxel_size = 0.25){
 
   # remove temporary files (terra package)
   tmpFiles(old=TRUE, remove=TRUE)
@@ -4622,12 +4623,12 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
       buffer = size_buffer,
       cleanup = cleanup,
       use.blast2dem = use.blast2dem,
+      params_filter_read = params_filter_read,
       params_noise = list(params_noise),
       params_ground = list(params_ground),
       subsample_voxel_size = subsample_voxel_size
       # , logfile = logfile
     )
-    
     
     # original output path
     path_output_baseline = path_output
@@ -4819,7 +4820,7 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
                                         nbclusters_forced = nbclusters_forced)
     
     cat("\nFound", length(clusters_data), "clusters\n")
-    outlines_input = vect(file.path(params_general_baseline$path_data, "outlines_input.shp"))
+    # outlines_input = vect(file.path(params_general_baseline$path_data, "outlines_input.shp"))
 
     if(is.voidstring(params_general_baseline$path_lastools))
     {
@@ -5021,7 +5022,8 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
                               path_classification_provider = paths$path_classification_provider,
                               path_quality_scan = paths$path_quality_scan_initial,
                               # opt_res = resolution, 
-                              opt_cores=params_general$n_cores)
+                              opt_cores=params_general$n_cores,
+                              opt_filter = params_general$params_filter_read)
             crs_scan = terra::crs(terra::rast(paths$path_classification_provider))
           }
           
@@ -5074,10 +5076,10 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
 
           if(is.voidstring(params_general$path_lastools)){
             
-            params_general$opt_filter_read = c("-drop_withheld
-                                               -drop_duplicates
-                                               -drop_return 0
-                                               -drop_number_of_returns 0") # -drop_return 0 ? dangerous with drones
+            # params_general$opt_filter_read = c("-drop_withheld
+            #                                    -drop_duplicates
+            #                                    -drop_return 0
+            #                                    -drop_number_of_returns 0") # -drop_return 0 ? dangerous with drones
 
             ###############################################
             # reset or keep provider's noise classification
@@ -5322,7 +5324,8 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
                               paths$path_dtm,
                               paths$path_classification,
                               paths$path_quality_scan,
-                              opt_cores = params_general$n_cores)
+                              opt_cores = params_general$n_cores,
+                              opt_filter = params_general$params_filter_read)
           }
 
           #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#
@@ -5952,17 +5955,17 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
           cat("\nProduce derived metrics raster layers \n")
           step_processing = paste0("derived metrics raster layer")
 
-          f.canopy(path_L3 = paths$path_L3,
-                   path_chm_lspikefree = paths$path_chm_lspikefree,
-                   path_masks = paths$path_mask,
-                   path_L1_tiles = paths$path_L1_tiles, 
-                   opt_cores = params_general$n_cores,
-                   crs_scan = crs_scan)
-          
-          f.terrain(res_grid = 5,
-                    path_terrain = paths$path_terrain,
-                    path_dtm = paths$path_dtm,
-                    path_L3 = paths$path_L3)
+          # f.canopy(path_L3 = paths$path_L3,
+          #          path_chm_lspikefree = paths$path_chm_lspikefree,
+          #          path_masks = paths$path_mask,
+          #          path_L1_tiles = paths$path_L1_tiles, 
+          #          opt_cores = params_general$n_cores,
+          #          crs_scan = crs_scan)
+          # 
+          # f.terrain(res_grid = 5,
+          #           path_terrain = paths$path_terrain,
+          #           path_dtm = paths$path_dtm,
+          #           path_L3 = paths$path_L3)
           }
           
           #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#
@@ -6127,12 +6130,12 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
           
           cat("\nwrite out the local CRS outline\n")
           # write out the local CRS outline
-          writeVector(outline_localCRS, filename = file.path(path_output,paste0("outline_localCRS",addendum_name,".shp")), overwrite = T)
+          writeVector(outline_localCRS, filename = file.path(path_output,paste0("outline_localCRS",addendum_name,".gpkg")), overwrite = T)
           
           cat("\nconvert to WGS84\n")
           # convert to WGS84
           outline_WGS84 = project(outline_localCRS, "EPSG:4326")
-          writeVector(outline_WGS84, filename = file.path(path_output,paste0("outline_WGS84",addendum_name,".shp")), overwrite = T)
+          writeVector(outline_WGS84, filename = file.path(path_output,paste0("outline_WGS84",addendum_name,".gpkg")), overwrite = T)
           pause.xseconds(5) # pause to not overload system with requests (sometimes folders might be locked through synchronization with Dropbox/OneDrive, etc.)
           fwrite(as.data.table(outline_WGS84), file = file.path(path_output,paste0("summary_processing",addendum_name,".csv")))
           
@@ -6199,7 +6202,7 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
 # - name_job: name of current job (in case data set is processed several times, use v1, v2, or similar)
 
 # TODO: merge dir_structure with information_processing (lots of information is duplicated between the two) to simplify script
-process.dataset = function(name_job, type_file, dir_dataset, dir_preprocessed_tiles, dir_processed, tmpdir_processing, path_lastools, metadata = NULL, resolution = 1, n_cores = 4, size_tile = 500, size_buffer = 25, retile = T, cleanup = T, nbclusters_forced = NULL, force.utm = F, remove.buffer = F, remove.vlr = F, remove.evlr = F, factor_rescale = NULL, force.recompute = F, path_output_lazclean = "", path_output_laznorm = "", types_dsm = c("tin","spikefree", "lspikefree"), params_dsmadaptive = data.table(multi = 3.1, slope = 1.75, offset = 2.1), resolution_sumstatspc = NULL, add.timestamp = F, estimate.laserpenetration = F, type_os = "automatic", type_architecture = "64", by_file = F, by_folder = F, perturbation_max = 0.1, timeout_lspikefree_max = 600, overwrite.crs = F, use.blast2dem = F, is.stdtime = NA, height_lim = 125, angle_lim = NULL, class_rm = c(), exclass_rm = c(), force.type_point = NULL, logfile = "", patterns_skip = c(), print.summary_job = F, params_noise, params_ground, subsample_voxel_size){
+process.dataset = function(name_job, type_file, dir_dataset, dir_preprocessed_tiles, dir_processed, tmpdir_processing, path_lastools, metadata = NULL, resolution = 1, n_cores = 4, size_tile = 500, size_buffer = 25, retile = T, cleanup = T, nbclusters_forced = NULL, force.utm = F, remove.buffer = F, remove.vlr = F, remove.evlr = F, factor_rescale = NULL, force.recompute = F, path_output_lazclean = "", path_output_laznorm = "", types_dsm = c("tin","spikefree", "lspikefree"), params_dsmadaptive = data.table(multi = 3.1, slope = 1.75, offset = 2.1), resolution_sumstatspc = NULL, add.timestamp = F, estimate.laserpenetration = F, type_os = "automatic", type_architecture = "64", by_file = F, by_folder = F, perturbation_max = 0.1, timeout_lspikefree_max = 600, overwrite.crs = F, use.blast2dem = F, is.stdtime = NA, height_lim = 125, angle_lim = NULL, class_rm = c(), exclass_rm = c(), force.type_point = NULL, logfile = "", patterns_skip = c(), print.summary_job = F, params_filter_read, params_noise, params_ground, subsample_voxel_size){
   
   if(logfile != "" & dir.exists(dirname(logfile))){
     # new in v.50: create a log file for the most common issues
@@ -6357,7 +6360,7 @@ process.dataset = function(name_job, type_file, dir_dataset, dir_preprocessed_ti
         cat("Size buffer:", size_buffer, "\n")
         
         status = tryCatch(
-          process.datasubset(path_lastools = path_lastools, path_tmp = path_tmp, path_input = path_input, path_output = path_output, path_02_input = path_02_input, type_file = type_file, addendum_name = addendum_name, metadata = metadata, retile = retile,deduplicate = deduplicate, denoise = denoise, reclassify = reclassify, resolution = resolution, height_lim = height_lim, angle_lim = angle_lim, n_cores = n_cores, size_tile = size_tile, size_buffer = size_buffer, cleanup = cleanup, nbclusters_forced = nbclusters_forced, force.utm = force.utm, remove.buffer = remove.buffer, remove.vlr = remove.vlr, remove.evlr = remove.evlr, factor_rescale = factor_rescale, path_output_lazclean = path_output_lazclean, path_output_laznorm = path_output_laznorm, types_dsm = types_dsm, params_dsmadaptive = params_dsmadaptive, resolution_sumstatspc = resolution_sumstatspc, estimate.laserpenetration = estimate.laserpenetration, type_os = type_os, type_architecture = type_architecture, perturbation_max = perturbation_max, timeout_lspikefree_max = timeout_lspikefree_max, overwrite.crs = overwrite.crs, use.blast2dem = use.blast2dem, is.stdtime = is.stdtime, class_rm = class_rm, exclass_rm = exclass_rm, force.type_point = force.type_point, logfile = logfile, checkpoint_step = checkpoint_step, reclassify_ground = reclassify_ground, reclassify_buildings = reclassify_buildings, params_noise = params_noise, params_ground = params_ground, subsample_voxel_size = subsample_voxel_size),
+          process.datasubset(path_lastools = path_lastools, path_tmp = path_tmp, path_input = path_input, path_output = path_output, path_02_input = path_02_input, type_file = type_file, addendum_name = addendum_name, metadata = metadata, retile = retile,deduplicate = deduplicate, denoise = denoise, reclassify = reclassify, resolution = resolution, height_lim = height_lim, angle_lim = angle_lim, n_cores = n_cores, size_tile = size_tile, size_buffer = size_buffer, cleanup = cleanup, nbclusters_forced = nbclusters_forced, force.utm = force.utm, remove.buffer = remove.buffer, remove.vlr = remove.vlr, remove.evlr = remove.evlr, factor_rescale = factor_rescale, path_output_lazclean = path_output_lazclean, path_output_laznorm = path_output_laznorm, types_dsm = types_dsm, params_dsmadaptive = params_dsmadaptive, resolution_sumstatspc = resolution_sumstatspc, estimate.laserpenetration = estimate.laserpenetration, type_os = type_os, type_architecture = type_architecture, perturbation_max = perturbation_max, timeout_lspikefree_max = timeout_lspikefree_max, overwrite.crs = overwrite.crs, use.blast2dem = use.blast2dem, is.stdtime = is.stdtime, class_rm = class_rm, exclass_rm = exclass_rm, force.type_point = force.type_point, logfile = logfile, checkpoint_step = checkpoint_step, reclassify_ground = reclassify_ground, reclassify_buildings = reclassify_buildings, params_filter_read = params_filter_read, params_noise = params_noise, params_ground = params_ground, subsample_voxel_size = subsample_voxel_size),
           error = function(e){
             if(file.exists(logfile)){
               logfile_dt = data.table(path = path_output, issue = paste0("ERROR! Processing failed with message:", conditionMessage(e)))
@@ -6586,80 +6589,80 @@ get.class_highest = function(z, x){
   return(as.numeric(x[length(x)]))
 }
 
-#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# generate quality layers describing the scan ##################################
-f.quality_scan = function(path_quality_scan,
-                          path_02_input,
-                          # CRS_site,
-                          # opt_chunk,
-                          opt_res,
-                          opt_cores
-                          # opt_filter
-) {
-  
-  # # write LAX files if they don't exist
-  # exec(write_lax(), on = path_02_input)
-  
-  # read in the input files as a LAScatalog
-  CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
-  # drop empty chunks
-  CTG = CTG[CTG$Number.of.point.records > 0]
-  # set the coordinate reference system
-  # lidR::st_crs(CTG) = CRS_site
-  
-  # # set the chunk size to something memory safe
-  # opt_chunk_size(CTG) = opt_chunk
-  # opt_chunk_buffer(CTG) = opt_res
-  opt_select(CTG) = "xyzanr"
-  # opt_filter(CTG) = opt_filter
-  
-  # run in parallel
-  future::plan(multisession, workers = opt_cores)
-  
-  # generate the metrics for each subset of points
-  m = suppressWarnings(
-    lidR::pixel_metrics(CTG,
-                        ~metrics_scan_quality(z = Z,
-                                              a = ScanAngle,
-                                              rn = ReturnNumber,
-                                              nr = NumberOfReturns
-                                              #Classification = Classification
-                        ),
-                        res = opt_res)
-  )
-  future::plan(future::sequential)
-  
-  # |>
-  #   # convert to a spatraster; grid_metrics returns a rasterstack from the raster package; names won't be written correctly to TIF format
-  #   terra::rast()
-  
-  # define a circular window with a 15 m radius
-  window = terra::focalMat(m,
-                           d = 15,
-                           type = "circle",
-                           fillNA = TRUE)
-  
-  d = m %>%
-    tidyterra::select(n_1st, n_points) %>%
-    terra::ifel(is.na(.), 0, .) %>%
-    terra::focal(w = window,
-                 fun = "sum",
-                 na.policy = "omit",
-                 na.rm = TRUE,
-                 fillvalue = 0) %>%
-    tidyterra::rename("d_1st" = "n_1st",
-                      "d_points" = "n_points")
-  
-  quality_scan = c(m, d)
-  
-  # save the metrics
-  terra::writeRaster(quality_scan, 
-                     filename = path_quality_scan,
-                     filetype = "COG", 
-                     datatype = "FLT4S",
-                     gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
-                     overwrite = TRUE)
-}
+# #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# # generate quality layers describing the scan ##################################
+# f.quality_scan = function(path_quality_scan,
+#                           path_02_input,
+#                           # CRS_site,
+#                           # opt_chunk,
+#                           opt_res,
+#                           opt_cores,
+#                           opt_filter
+# ) {
+#   
+#   # # write LAX files if they don't exist
+#   # exec(write_lax(), on = path_02_input)
+#   
+#   # read in the input files as a LAScatalog
+#   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
+#   # drop empty chunks
+#   CTG = CTG[CTG$Number.of.point.records > 0]
+#   # set the coordinate reference system
+#   # lidR::st_crs(CTG) = CRS_site
+#   
+#   # # set the chunk size to something memory safe
+#   # opt_chunk_size(CTG) = opt_chunk
+#   # opt_chunk_buffer(CTG) = opt_res
+#   opt_select(CTG) = "xyzanr"
+#   opt_filter(CTG) = opt_filter
+#   
+#   # run in parallel
+#   future::plan(multisession, workers = opt_cores)
+#   
+#   # generate the metrics for each subset of points
+#   m = suppressWarnings(
+#     lidR::pixel_metrics(CTG,
+#                         ~metrics_scan_quality(z = Z,
+#                                               a = ScanAngle,
+#                                               rn = ReturnNumber,
+#                                               nr = NumberOfReturns
+#                                               #Classification = Classification
+#                         ),
+#                         res = opt_res)
+#   )
+#   future::plan(future::sequential)
+#   
+#   # |>
+#   #   # convert to a spatraster; grid_metrics returns a rasterstack from the raster package; names won't be written correctly to TIF format
+#   #   terra::rast()
+#   
+#   # define a circular window with a 15 m radius
+#   window = terra::focalMat(m,
+#                            d = 15,
+#                            type = "circle",
+#                            fillNA = TRUE)
+#   
+#   d = m %>%
+#     tidyterra::select(n_1st, n_points) %>%
+#     terra::ifel(is.na(.), 0, .) %>%
+#     terra::focal(w = window,
+#                  fun = "sum",
+#                  na.policy = "omit",
+#                  na.rm = TRUE,
+#                  fillvalue = 0) %>%
+#     tidyterra::rename("d_1st" = "n_1st",
+#                       "d_points" = "n_points")
+#   
+#   quality_scan = c(m, d)
+#   
+#   # save the metrics
+#   terra::writeRaster(quality_scan, 
+#                      filename = path_quality_scan,
+#                      filetype = "COG", 
+#                      datatype = "FLT4S",
+#                      gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+#                      overwrite = TRUE)
+# }
 
 make.paths = function(path_input, path_output, format = c("gca", "geotrees")){
   

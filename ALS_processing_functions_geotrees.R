@@ -362,76 +362,76 @@ aggregate_metrics_chm = function(x, reso) {
 
 
 
-#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# generate quality layers describing the scan ##################################
-f.quality_scan = function(path_quality_scan,
-                          path_02_input,
-                          CRS_site,
-                          opt_chunk,
-                          opt_res,
-                          opt_filter) {
-
-
-  # # write LAX files if they don't exist
-  # exec(write_lax(), on = path_02_input)
-
-  # read in the input files as a LAScatalog
-  CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
-  # drop empty chunks
-  CTG = CTG[CTG$Number.of.point.records > 0]
-  # set the coordinate reference system
-  lidR::st_crs(CTG) = CRS_site
-
-  # # set the chunk size to something memory safe
-  # opt_chunk_size(CTG) = opt_chunk
-  # opt_chunk_buffer(CTG) = opt_res
-  opt_select(CTG) = "xyzanr"
-  opt_filter(CTG) = opt_filter
-
-  # run in parallel
-  future::plan(multisession, workers = opt_cores)
-
-  # generate the metrics for each subset of points
-  m = suppressWarnings(
-    lidR::pixel_metrics(CTG,
-                       ~metrics_scan_quality(z = Z,
-                                             a = get(opt_scan),
-                                             rn = ReturnNumber,
-                                             nr = NumberOfReturns,
-                                             #Classification = Classification,
-                                             res = opt_res),
-                       res = opt_res)
-  ) 
-  # |>
-  #   # convert to a spatraster; grid_metrics returns a rasterstack from the raster package; names won't be written correctly to TIF format
-  #   terra::rast()
-  
-  # define a circular window with a 15 m radius
-  window = terra::focalMat(m,
-                           d = 15,
-                           type = "circle",
-                           fillNA = TRUE)
-
-  d = m %>%
-    tidyterra::select(n_1st, n_points) %>%
-    terra::ifel(is.na(.), 0, .) %>%
-    terra::focal(w = window,
-                 fun = "sum",
-                 na.policy = "omit",
-                 na.rm = TRUE,
-                 fillvalue = 0) %>%
-    tidyterra::rename("d_1st" = "n_1st",
-                      "d_points" = "n_points")
-
-  quality_scan = c(m, d)
-
-  # save the metrics
-  terra::writeRaster(quality_scan, filename = path_quality_scan,
-                     filetype = "COG", 
-                     datatype = "FLT4S",
-                     gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
-                     overwrite = TRUE)
-}
+# #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# # generate quality layers describing the scan ##################################
+# f.quality_scan = function(path_quality_scan,
+#                           path_02_input,
+#                           CRS_site,
+#                           opt_chunk,
+#                           opt_res,
+#                           opt_filter) {
+# 
+# 
+#   # # write LAX files if they don't exist
+#   # exec(write_lax(), on = path_02_input)
+# 
+#   # read in the input files as a LAScatalog
+#   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
+#   # drop empty chunks
+#   CTG = CTG[CTG$Number.of.point.records > 0]
+#   # set the coordinate reference system
+#   lidR::st_crs(CTG) = CRS_site
+# 
+#   # # set the chunk size to something memory safe
+#   # opt_chunk_size(CTG) = opt_chunk
+#   # opt_chunk_buffer(CTG) = opt_res
+#   opt_select(CTG) = "xyzanr"
+#   opt_filter(CTG) = opt_filter
+# 
+#   # run in parallel
+#   future::plan(multisession, workers = opt_cores)
+# 
+#   # generate the metrics for each subset of points
+#   m = suppressWarnings(
+#     lidR::pixel_metrics(CTG,
+#                        ~metrics_scan_quality(z = Z,
+#                                              a = get(opt_scan),
+#                                              rn = ReturnNumber,
+#                                              nr = NumberOfReturns,
+#                                              #Classification = Classification,
+#                                              res = opt_res),
+#                        res = opt_res)
+#   ) 
+#   # |>
+#   #   # convert to a spatraster; grid_metrics returns a rasterstack from the raster package; names won't be written correctly to TIF format
+#   #   terra::rast()
+#   
+#   # define a circular window with a 15 m radius
+#   window = terra::focalMat(m,
+#                            d = 15,
+#                            type = "circle",
+#                            fillNA = TRUE)
+# 
+#   d = m %>%
+#     tidyterra::select(n_1st, n_points) %>%
+#     terra::ifel(is.na(.), 0, .) %>%
+#     terra::focal(w = window,
+#                  fun = "sum",
+#                  na.policy = "omit",
+#                  na.rm = TRUE,
+#                  fillvalue = 0) %>%
+#     tidyterra::rename("d_1st" = "n_1st",
+#                       "d_points" = "n_points")
+# 
+#   quality_scan = c(m, d)
+# 
+#   # save the metrics
+#   terra::writeRaster(quality_scan, filename = path_quality_scan,
+#                      filetype = "COG", 
+#                      datatype = "FLT4S",
+#                      gdal = c("OVERVIEW_RESAMPLING=BILINEAR"),
+#                      overwrite = TRUE)
+# }
 
 
 
@@ -502,16 +502,15 @@ f.rasters_initial = function(
     path_quality_scan,
     # opt_chunk,
     # opt_select,
-    opt_cores
+    opt_cores,
+    opt_filter
 ) {
-  PIPELINE = lasR::reader_las(#filter = opt_filter_read
-    ) +
+  PIPELINE = lasR::reader_las(filter = opt_filter) +
   if (!is.null(input_pipeline)){
     initial_step = input_pipeline
   }
   else{
-    initial_step = lasR::reader_las(#filter = opt_filter_read
-      ) 
+    initial_step = lasR::reader_las(filter = opt_filter) 
   }
   
   PIPELINE = initial_step +
@@ -556,6 +555,7 @@ f.rasters_initial = function(
   # opt_chunk_size(CTG) = opt_chunk
   # read in only classification
   opt_select(CTG) = "xyzc"
+  opt_filter(CTG) = opt_filter
   
   # run the pipeline
   RUN = lasR::exec(PIPELINE,
@@ -721,7 +721,7 @@ f.dsm = function(
                      overwrite = TRUE)
   
   # chm_highest.tif; the maximum normalized Z value (HAG) in each cell
-  chm_highest = (dsm_tin - dtm) %>% 
+  chm_highest = (dsm_highest - dtm) %>% 
     terra::clamp(lower = 0, values = TRUE)
   # fix the name of the raster layer
   terra::set.names(chm_highest, "chm_highest")

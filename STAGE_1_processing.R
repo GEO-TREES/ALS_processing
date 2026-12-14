@@ -113,6 +113,15 @@ by_folder = TRUE # Replicate nested folder structure within dir_dataset if TRUE.
 
 subsample_voxel_size = 0.25  # Voxel subsample single returns, NULL if no subsampling needed
 
+# points to filter when reading _02_input
+params_filter_read = "-drop_withheld -drop_duplicates -drop_return 0 -drop_number_of_returns 0"
+                     # -drop_xyz 622000 1002000 -200 632000 1016000 23
+                     # -drop_xyz 660121 994534 106 660183 994597 300
+                     # -drop_xyz 660165 994546 57 660171 994549 300
+                     # -drop_xyz 612590 1026079 186 612639 1026136 220
+                     # -drop_xyz 612627 1026089 155 612630 1026093 220
+                     # -drop_xyz 626337 1010752 35 626396 1010807 300"
+
 params_noise = list(
   classify_noise = TRUE,
   overwrite = FALSE,
@@ -153,6 +162,7 @@ results = process.dataset(
   , cleanup = T
   , retile = T
   , by_folder = by_folder
+  , params_filter_read = params_filter_read
   , params_noise = params_noise
   , params_ground = params_ground
   , subsample_voxel_size = subsample_voxel_size
