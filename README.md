@@ -79,58 +79,83 @@ STAGE_3 produces L3 products (aggregated metrics describing canopy structure at 
 
    Open `L3/metrics_canopy_50m.tif` and see if values fall within expected ranges.
 
+GENERAL TIPS FOR PROCESSING:
+- A metadata file (_metadata.csv) should be provided: this file will be used
+to update information that can not be directly extracted from the scan. Key
+information is: data citation/website/contact + coordinate reference system
+(EPSG code) + temporal acquisition range (minimum and maximum date). An
+example is provided with the test data.
+
+- The folder structure in which las/laz files are stored should reflect
+the structure of the underlying acquisitions, i.e., a folder should only
+contain las/laz files that have been acquired at the same site and during the
+same time period and in the same coordinate system. The pipeline will separate
+spatially distinct geo-units, but not check temporal ranges.
+
+- None of the data files (laz/las) should have path lengths > 260 characters,
+particularly when using multiple nested folders. Oddly, copy operations will
+fail on Windows when this limit is exceeded, and there does not seem to be an
+easy work-around.
+
+- The temporary folder (tmpdir) where data are processed should never be on a
+synchronized drive or external hard drive, otherwise processing might be slow
+
+- When multi-processing, the maximum number of cores should be determined by
+the number of physical cores, not logical ones. The script will check this and
+throw a warning if not true. However, this warning can be safely ignored in
+some cases where (virtual machines, cloud processing)
+
 ## DATA PRODUCTS
 ### <ins>DATA LEVELS</ins>
 
 __L1 data__ are processed point clouds; tiled, classified LAZ files with normalized height stored in an attribute HAG (height above ground).  
-__L2 data__ are raster produced from the processed point cloud; digital surface models (DSM), digital terrain models (DTM), canopy height models (CHM), and layers describing characteristics of the scan (e.g. pulse density, scan angle) and the topography (e.g. slope, aspect).  
-__L3 data__ are aggregated metrics derived from L2 products; statistical descriptors of canopy structure (e.g. height percentiles), typically produced at the spatial resolution of aboveground biomass density mapping. 
+__L2 data__ are rasters produced from the processed point cloud; digital surface models (DSM), digital terrain models (DTM), canopy height models (CHM), and layers describing characteristics of the scan (e.g. pulse density, scan angle).  
+__L3 data__ are aggregated metrics describing canopy structure and topography, typically produced at the spatial resolution of aboveground biomass density mapping. 
 
 ### <ins>OUTPUT STRUCTURE</ins>
 
 ```
 .
-├── _INFO.txt                  # data dictionary for output folder structure
-├── summary.csv                # summary of pipeline parameters and processes
-├── outline_localCRS.gpkg      # outline of the ALS acquisition, local CRS
-├── outline_WGS84.gpkg         # outline of the ALS acquisition, WGS84
-├── _L1/                       # Level 1: point clouds
-│   ├── _INFO_L1.txt           # data dictionary for L1 products
+├── _INFO_.txt                    # pipeline description and version
+├── _INFO_products.csv            # data dictionary for products
+├── _INFO_summary_processing.csv  # data dictionary for summary_processing.csv
+├── summary_processing.csv        # metadata, parameters and summary statistics
+├── outline_localCRS.shp          # outline of the ALS acquisition, local CRS
+├── outline_WGS84.shp             # outline of the ALS acquisition, WGS84
+├── _L1/                          # Level 1: point clouds
 │   ├── tiles/
-│   │   └── {site}_{Xmin}_{Ymin}.laz   # tiled, classified points with normalized HAG
+│   │   └── {Xcenter}_{Ycenter}.laz         # classified points with HAG
 │   ├── plots/
-│   │   └── {plot_id}.laz              # points clipped to plot boundaries with 200 m buffer
+│   │   └── {Plot_name}.laz                 # points clipped to plots with 200 m buffer
 │   └── quadrats/
-│       └── {subplot_id}.laz           # cleaned points, clipped to quadrats within plots
-├── _L2/                       # Level 2: rasters
-│   ├── _INFO_L2.txt           # data dictionary for L2 products
-│   ├── chm_highest.tif        # maximum normalized Z value (HAG) in each cell
-│   ├── chm_tin.tif            # triangulation of 1st-return HAG values in each cell
-│   ├── chm_lspikefree.tif     # triangulation of HAG from spike-free algorithm
-│   ├── dsm_highest.tif        # maximum Z value in each cell
-│   ├── dsm_tin.tif            # triangulation of 1st-return Z values in each cell
-│   ├── dsm_lspikefree.tif     # triangulation of Z values from spike-free algorithm
-│   ├── dtm.tif                # terrain Z values from PTD
-│   ├── quality_scan.tif       # 1 m cells, multilayer (see below)
-│   ├── quality_ground.tif     # 1 m cells, multilayer (see below)
-│   └── masks.tif              # all masks combined, 1 m (see below)
-└── _L3/                       # Level 3: derived canopy metrics
-    ├── _INFO_L3.txt
-    ├── metrics_canopy_50m_masked.tif   # core canopy metrics, masked
-    ├── metrics_canopy_100m.tif         # core canopy metrics, 100 m grid cells
-    ├── metrics_canopy_50m.tif          # core canopy metrics, 50 m grid cells
-    ├── metrics_canopy_25m.tif          # core canopy metrics, 25 m grid cells (see below)
-    ├── outline_100m.gpkg               # outline of non-masked pixels, 100 m grid cells
-    ├── outline_500m.gpkg               # outline of non-masked pixels, 50 m grid cells
-    ├── outline_25m.gpkg                # outline of non-masked pixels, 25 m grid cells
-    ├── metrics_canopy_quadrats_10m.gpkg  # core canopy metrics by 100 m quadrat
-    ├── metrics_canopy_quadrats_50m.gpkg  # core canopy metrics by 50 m quadrat
-    └── metrics_canopy_quadrats_25m.gpkg  # core canopy metrics by 25 m quadrat
+│       └── {Quadrat_name}_{res}m.las       # voxel-thinned 1st returns, clipped to quadrats
+├── _L2/                          # Level 2: rasters
+│   ├── chm_highest.tif           # maximum normalized height in each cell
+│   ├── chm_tin.tif               # dsm_tin - dtm, negative values set to 0
+│   ├── chm_lspikefree.tif        # dsm_lspikefree - dtm, negative values set to 0
+│   ├── dsm_highest.tif           # maximum 1st-return Z value in each cell
+│   ├── dsm_tin.tif               # triangulation of 1st-return Z values
+│   ├── dsm_lspikefree.tif        # spike-free surface from 1st-return Z values
+│   ├── dtm.tif                   # terrain Z values from PTD ground classification
+│   ├── classification.tif        # highest class value in each cell (layer c_max)
+│   ├── quality_scan_initial.tif  # scan quality of the input data (see below)
+│   ├── quality_scan.tif          # scan quality of the processed data (see below)
+│   └── masks.tif                 # all masks combined, 1 m (see below)
+├── _L3/                          # Level 3: derived metrics
+│   ├── terrain_5m.tif                      # terrain variables, 5 m (see below)
+│   ├── metrics_canopy_{res}m.tif           # canopy metrics, res = 50 and 100 m
+│   ├── metrics_terrain_{res}m.tif          # terrain metrics, res = 50 and 100 m
+│   ├── outline_{res}m.gpkg                 # outline of pixels with < 1% masked area
+│   └── metrics_canopy_quadrats_{res}m.gpkg # metrics by quadrat of size res
+└── custom/
+    └── GCA/
+        ├── dtm_provider.tif                # DTM from the supplied classification
+        └── classification_provider.tif     # supplied classification
 ```
 
-### <ins>MULTILAYER RASTERS</ins>
+### <ins>MULTILAYER FILES</ins>
 
-#### `_L2/quality_scan.tif`
+#### `_L2/quality_scan.tif` and `_L2/quality_scan_initial.tif`
 
 | Layer | Description |
 |-------|-------------|
@@ -138,37 +163,50 @@ __L3 data__ are aggregated metrics derived from L2 products; statistical descrip
 | `a_max` | Maximum absolute scan angle (degrees) |
 | `a_mean` | Mean absolute scan angle (degrees) |
 | `a_median` | Median absolute scan angle (degrees) |
-| `a_iqr` | Interquartile range of absolute scan angles (degrees) |
-| `n_points` | Number of points; point density (points / m²) |
-| `n_1st` | Number of 1st returns; pulse density (points / m²) |
-| `p_1st` | Proportion of 1st returns (%) |
-| `p_single` | Proportion of single returns (%) |
-| `p_intermediate` | Proportion of intermediate returns (%) |
-| `d_points` | Local point density within a 15 m moving window (points / m²) |
-| `d_1st` | Local 1st-return pulse density within a 15 m moving window (points / m²) |
-
-#### `_L2/quality_ground.tif`
-
-| Layer | Description |
-|-------|-------------|
-| `n_ground` | Number of ground returns (points / m²) |
-| `n_lownoise` | Proportion of 1st returns (%) |
-| `d_ground` | Local ground return density within a 15 m moving window (points / m²) |
-| `d_points` | Local low noise return density within a 15 m moving window (points / m²) |
-| `p_lownoise` | Proportion of low noise as a percentage of ground + low noise (%) |
+| `a_range` | Range of absolute scan angles (degrees) |
+| `n_points` | Number of points per 1 m cell |
+| `n_1st` | Number of 1st returns per 1 m cell |
+| `p_1st` | Proportion of 1st returns (0–1) |
+| `d_points` | Point density within a 15 m radius (points / m²) |
+| `d_1st` | Pulse (1st-return) density within a 15 m radius (pulses / m²) |
+| `d_ground` | Ground and water return density within a 15 m radius (points / m²) |
+| `d_lownoise` | Low noise density within a 15 m radius (points / m²) |
+| `p_lownoise` | Low noise as a proportion of ground + low noise (0–1) |
 
 #### `_L2/masks.tif`
 
 | Layer | Description |
 |-------|-------------|
-| `mask_cloud` | Areas with persistent high noise |
 | `mask_noground` | Areas with no ground points within a 15 m radius |
-| `mask_unstabledtm` | Areas with high uncertainty in DTM values |
+| `mask_unstabledtm` | Areas where `p_lownoise` > 1/3 |
+| `mask_built` | Areas containing buildings or power infrastructure (classes 6, 13–17) |
 | `mask_pd02` | Areas with < 2 pulses per m² |
 | `mask_pd04` | Areas with < 4 pulses per m² |
-| `mask_built` | Areas containing buildings or power lines |
+| `mask_combined` | Areas flagged by any of the masks above |
 
-#### `_L3/metrics_canopy_25m.tif`
+#### `_L3/terrain_5m.tif`
+
+| Layer | Description |
+|-------|-------------|
+| `elevation` | Elevation (m) |
+| `slope` | Slope (degrees) |
+| `eastness` | Slope-weighted eastness |
+| `northness` | Slope-weighted northness |
+| `tpi` | Topographic position index |
+| `SA` | Ratio of surface area to planar area |
+
+#### `_L3/metrics_terrain_{res}m.tif`
+
+| Layer | Description |
+|-------|-------------|
+| `elevation_mean.dtm` | Mean elevation (m) |
+| `slope_mean.dtm` | Mean slope (degrees) |
+| `eastness_mean.dtm` | Mean slope-weighted eastness |
+| `northness_mean.dtm` | Mean slope-weighted northness |
+| `tpi_mean.dtm` | Mean topographic position index |
+| `SA_mean.dtm` | Mean ratio of surface area to planar area |
+
+#### `_L3/metrics_canopy_{res}m.tif`
 
 | Layer | Description |
 |-------|-------------|
@@ -178,63 +216,44 @@ __L3 data__ are aggregated metrics derived from L2 products; statistical descrip
 | `zq75_chm` | 75th percentile of CHM values |
 | `zq50_chm` | Median of CHM values |
 | `zq25_chm` | 25th percentile of CHM values |
-| `zmax_chm` | Maximum of CHM values |
+| `zq10_chm` | 10th percentile of CHM values |
 | `zmean_chm` | Mean of CHM values |
+| `zmax_chm` | Maximum of CHM values |
 | `zsd_chm` | Standard deviation of CHM values |
 | `zcvrobust_chm` | Robust coefficient of variation of CHM values |
 | `zskew_chm` | Skewness of CHM values |
 | `zkurt_chm` | Kurtosis of CHM values |
-| `CRR_chm` | Canopy relief ratio of CHM values |
-| `zabove2_vox` | Proportion of voxelized 1st returns above 2 m |
-| `zabove5_vox` | Proportion of voxelized 1st returns above 5 m |
-| `zabove10_vox` | Proportion of voxelized 1st returns above 10 m |
-| `VCI_vox` | Vertical complexity index of voxelized 1st returns |
-| `mask_combined` | Aggregated `mask_combined.tif` |
+| `crr_chm` | Canopy relief ratio of CHM values |
+| `pzabove2_vox` | Percentage of voxelized 1st returns above 2 m |
+| `pzabove5_vox` | Percentage of voxelized 1st returns above 5 m |
+| `pzabove10_vox` | Percentage of voxelized 1st returns above 10 m |
+| `vci_vox` | Vertical complexity index of voxelized 1st returns |
+| `mask_combined` | Proportion of the cell that is masked (0–1) |
+| `chm_coverage` | Percentage of the cell with CHM data |
 
+<!--
+#### `_L3/metrics_canopy_quadrats_{res}m.gpkg`
+
+Contains the quadrat attributes, the `_chm` and `_vox` metrics above, `mask_combined`, and (if a terrain raster is supplied) the terrain metrics.
+-->
 
 DEVELOPERS:
 
-  Fabian Jörg Fischer, Tommaso Jucker, Karl Montalban, Samuel Grubinger",
+  Fabian Jörg Fischer, Karl Montalban, Samuel Grubinger, Tommaso Jucker
 
-ADDITIONAL CONTRIBUTORS TO DEVELOPMENT:",
+ADDITIONAL CONTRIBUTORS TO DEVELOPMENT:
 
-  Toby Jackson, Greg Vincent, Becky Morgan, Nicolas Labriere",
-  Andres Gonzalez-Moreno, Jerome Chave, Maxime Rejou-Mechain",
+  Toby Jackson, Greg Vincent, Becky Morgan, Nicolas Labriere,
+  Andres Gonzalez-Moreno, Jerome Chave, Maxime Rejou-Mechain,
+  Jean-Romain Roussel
 
+<!-- 
 CITATION:
 
-  Fischer, F. J., Jackson, T., Vincent, G., & Jucker, T. 2024.",
+  Fischer, F. J., Jackson, T., Vincent, G., & Jucker, T. 2024.,
   Robust characterisation of forest structure from airborne laser",
   scanning — A systematic assessment and sample workflow for ecologists.",
   Methods in Ecology and Evolution. https://doi.org/10.1111/2041-210"
-
-GENERAL TIPS FOR PROCESSING:
-
-1. A metadata file (_metadata.csv) should be provided: this file will be used
-to update information that can not be directly extracted from the scan. Key
-information is: data citation/website/contact + coordinate reference system
-(EPSG code) + temporal acquisition range (minimum and maximum date). An
-example is provided with the test data.
-
-2. The folder structure in which las/laz files are stored should reflect
-the structure of the underlying acquisitions, i.e., a folder should only
-contain las/laz files that have been acquired at the same site and during the
-same time period and in the same coordinate system. The pipeline will separate
-spatially distinct geo-units, but not check temporal ranges.
-
-3. None of the data files (laz/las) should have path lengths > 260 characters,
-particularly when using multiple nested folders. Oddly, copy operations will
-fail on Windows when this limit is exceeded, and there does not seem to be an
-easy work-around.
-
-4. The temporary folder (tmpdir) where data are processed should never be on a
-synchronized drive or external hard drive, otherwise processing might be slow
-
-5. When multi-processing, the maximum number of cores should be determined by
-the number of physical cores, not logical ones. The script will check this and
-throw a warning if not true. However, this warning can be safely ignored in
-some cases where (virtual machines, cloud processing)
-
 
 To run the ALS processing pipeline on a local system:
 1. Clone the repository.
@@ -271,3 +290,4 @@ __TO DO:__
   > * Currently, combination SOR (low noise) and IVF (high, dense noise).
 - [ ] Systematic benmarking and recommendations for optimal PTD angle parameters.
 - [ ] Pipeline versioning. 
+-->
