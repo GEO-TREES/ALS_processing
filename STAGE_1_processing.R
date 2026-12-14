@@ -109,7 +109,7 @@ remove.vlr = F    # probably not necessary in most cases, but should be generall
 remove.evlr = F   # probably not necessary in most cases, but should be generally activated. The option leads to the removal of all evlrs AFTER the CRS of the first raster product is set. The CRS will be transmitted to all other raster products, so outputs will not be affected. By deactivating evlrs afterwards we prevent problems with further terra or lastools processing due to odd projection information, which sometimes causes an excess of warnings/errors (and shutdown of parallel processing) or blast2dem to fail
 use.blast2dem = T # should be activated by default as it improves (or makes possible) TIN construction in very dense point clouds, but: not tested on Linux so far
 type_architecture = "64" # only needed if 32bit Windows should be forced; 32 can be a bit more permissive, particularly for blast2dem
-by_folder = FALSE # Replicate nested folder structure within dir_dataset if TRUE. If FALSE, process all .las/.laz files recursively
+by_folder = TRUE # Replicate nested folder structure within dir_dataset if TRUE. If FALSE, process all .las/.laz files recursively
 
 subsample_voxel_size = 0.25  # Voxel subsample single returns, NULL if no subsampling needed
 

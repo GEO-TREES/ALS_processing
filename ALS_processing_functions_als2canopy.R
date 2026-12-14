@@ -2087,6 +2087,8 @@ lasinfo = function(params_general, path_output = ""){
     res_list <- catalog_apply(ctg, ctg_summarize_chunk)
     summary_bytile <- rbindlist(res_list, use.names = TRUE, fill = TRUE)
     
+    summary_bytile <- summary_bytile[!is.na(area) & area > 0]   # same filter as the LAStools branch
+    
     future::plan(future::sequential)
     
     cat("open source info done!\n")
@@ -5958,7 +5960,7 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
                    crs_scan = crs_scan)
           
           f.terrain(res_grid = 5,
-                    path_terrain = paths$path_terrain_5m,
+                    path_terrain = paths$path_terrain,
                     path_dtm = paths$path_dtm,
                     path_L3 = paths$path_L3)
           }
@@ -6719,7 +6721,7 @@ make.paths = function(path_input, path_output, format = c("gca", "geotrees")){
       "path_metrics_canopy_quadrats_50m"  = paste0(dir_output_list[3], "/metrics_canopy_quadrats_50m.gpkg"),
       "path_metrics_canopy_quadrats_25m"  = paste0(dir_output_list[3], "/metrics_canopy_quadrats_25m.gpkg"),
       # custom/terrain
-      "path_terrain_5m"               = paste0(dir_output_list[3], "/terrain_5m.tif"),
+      "path_terrain"               = paste0(dir_output_list[3], "/terrain.tif"),
       "path_metrics_terrain_25m"      = paste0(dir_output_list[3], "/metrics_terrain_25m.tif"),
       "path_metrics_terrain_50m"      = paste0(dir_output_list[3], "/metrics_terrain_50m.tif"),
       "path_metrics_terrain_100m"     = paste0(dir_output_list[3], "/metrics_terrain_100m.tif"),
@@ -6785,7 +6787,7 @@ make.paths = function(path_input, path_output, format = c("gca", "geotrees")){
     #   "path_metrics_canopy_test_100m" = paste0(path_output, "/metrics_canopy_test_100m.tif"),
     #   
     #   # custom/terrain
-    #   "path_terrain_5m"               = paste0(path_output, "/terrain_5m.tif"),
+    #   "path_terrain"               = paste0(path_output, "/terrain.tif"),
     #   "path_metrics_terrain_25m"      = paste0(path_output, "/metrics_terrain_25m.tif"),
     #   "path_metrics_terrain_50m"      = paste0(path_output, "/metrics_terrain_50m.tif"),
     #   "path_metrics_terrain_100m"     = paste0(path_output, "/metrics_terrain_100m.tif"),
