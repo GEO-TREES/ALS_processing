@@ -601,10 +601,10 @@ f.rasters_initial = function(
     lasR::rasterize(1, operators = "c_max", filter = "", ofile = path_classification_provider)
   
   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
-  # # drop empty chunks
+  # drop empty chunks
   CTG = CTG[CTG$Number.of.point.records > 0]
   
-  # # chunk size
+  # chunk size
   # opt_chunk_size(CTG) = opt_chunk
   # read in only classification
   opt_select(CTG) = "xyzc"
@@ -612,7 +612,7 @@ f.rasters_initial = function(
   # run the pipeline
   RUN = lasR::exec(PIPELINE,
                    on = CTG,
-                   ncores = opt_cores,
+                   ncores = concurrent_files(opt_cores),
                    progress = TRUE)
   
   # rename layers before combining
@@ -728,7 +728,7 @@ f.dsm = function(
   # run the pipeline         
   RUN = lasR::exec(PIPELINE,
                    on = CTG,
-                   ncores = opt_cores,
+                   ncores = concurrent_files(opt_cores),
                    progress = TRUE)
   
   dtm = terra::rast(path_dtm)
