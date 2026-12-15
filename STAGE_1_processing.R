@@ -69,12 +69,17 @@
 # use up-to-date versions of R version, R packages and LAStools! 
 # update.packages()
 
-# # set working directory
+# set working directory
 this_file = grep("^--file=", commandArgs(), value = TRUE)
 this_file = gsub("^--file=", "", this_file)
-if(length(this_file) == 0) this_file = rstudioapi::getSourceEditorContext()$path
-path = dirname(this_file)
-setwd(path)
+if (length(this_file) == 0) this_file = unlist(lapply(sys.frames(), `[[`, "ofile"))
+if (length(this_file) == 0 && requireNamespace("rstudioapi", quietly = TRUE) && rstudioapi::isAvailable()) {
+  this_file = rstudioapi::getSourceEditorContext()$path
+}
+
+if (length(this_file) > 0 && nzchar(this_file[1])) {
+  setwd(dirname(this_file[1]))
+}
 
 # load helper function
 file_helperfunctions = "./ALS_processing_functions_als2canopy.R"
@@ -91,9 +96,19 @@ system(paste("taskset -cp", Sys.getpid()))
 # standard processing script, using a fixed tile size
 name_job = "TEST"
 type_file = "laz"
+
+# dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/Misiones/ALS/Airplane_2025-02-05/_01_raw"
+# dir_preprocessed_tiles = "/home/jovyan/ALS_output/Misiones/ALS/Airplane_2025-02-05/_02_input"
+# dir_processed =  "/home/jovyan/ALS_output/Misiones/ALS/Airplane_2025-02-05/_03_output"
+
+# dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal/ALS/Helicopter_2023-05-27/_01_raw"
+# dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_02_input"
+# dir_processed =  "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_03_output"
+
 dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_01_raw"
 dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_02_input"
 dir_processed =  "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_03_output"
+
 tmpdir_processing = "/tmp/geotrees"
 path_lastools = ""
 resolution = 1.0
@@ -110,6 +125,7 @@ remove.evlr = F   # probably not necessary in most cases, but should be generall
 use.blast2dem = T # should be activated by default as it improves (or makes possible) TIN construction in very dense point clouds, but: not tested on Linux so far
 type_architecture = "64" # only needed if 32bit Windows should be forced; 32 can be a bit more permissive, particularly for blast2dem
 by_folder = TRUE # Replicate nested folder structure within dir_dataset if TRUE. If FALSE, process all .las/.laz files recursively
+find_clusters = FALSE   # TRUE: split disconnected point cloud groups into part_N folders
 
 subsample_voxel_size = 0.25  # Voxel subsample single returns, NULL if no subsampling needed
 
@@ -162,6 +178,7 @@ results = process.dataset(
   , cleanup = T
   , retile = T
   , by_folder = by_folder
+  , find_clusters = find_clusters
   , params_filter_read = params_filter_read
   , params_noise = params_noise
   , params_ground = params_ground
