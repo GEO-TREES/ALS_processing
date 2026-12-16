@@ -69,7 +69,7 @@ if(length(dirs_output) == 0) {
 cat("Found", length(dirs_output), "output folder(s) to process\n")
 
 #-------------------------------------------------------------------------------
-# PRODUCE DERIVED METRICS RASTER LAYERS
+# AGGREGATED METRICS RASTERS
 #-------------------------------------------------------------------------------
 for(path_output in dirs_output) {
   

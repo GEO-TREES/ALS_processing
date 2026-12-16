@@ -97,22 +97,25 @@ system(paste("taskset -cp", Sys.getpid()))
 name_job = "TEST"
 type_file = "laz"
 
+# ### Misiones 
 # dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/Misiones/ALS/Airplane_2025-02-05/_01_raw"
 # dir_preprocessed_tiles = "/home/jovyan/ALS_output/Misiones/ALS/Airplane_2025-02-05/_02_input"
 # dir_processed =  "/home/jovyan/ALS_output/Misiones/ALS/Airplane_2025-02-05/_03_output"
 
-# dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal/ALS/Helicopter_2023-05-27/_01_raw"
-# dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_02_input"
-# dir_processed =  "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_03_output"
+### PanamaCanal
+dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal/ALS/Helicopter_2023-05-27/_01_raw"
+dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_02_input"
+dir_processed =  "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_03_output"
 
-dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_01_raw"
-dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_02_input"
-dir_processed =  "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_03_output"
+# ### PanamaCanal_TEST
+# dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_01_raw"
+# dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_02_input"
+# dir_processed =  "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_03_output"
 
 tmpdir_processing = "/tmp/geotrees"
 path_lastools = ""
 resolution = 1.0
-n_cores = 10
+n_cores = 12
 size_tile = 200
 size_buffer = 25
 
@@ -127,7 +130,7 @@ type_architecture = "64" # only needed if 32bit Windows should be forced; 32 can
 by_folder = TRUE # Replicate nested folder structure within dir_dataset if TRUE. If FALSE, process all .las/.laz files recursively
 find_clusters = FALSE   # TRUE: split disconnected point cloud groups into part_N folders
 
-subsample_voxel_size = 0.25  # Voxel subsample single returns, NULL if no subsampling needed
+subsample_voxel_size = 0.2  # Voxel subsample single returns, NULL if no subsampling needed
 
 # points to filter when reading _02_input
 params_filter_read = "-drop_withheld -drop_duplicates -drop_return 0 -drop_number_of_returns 0
@@ -136,7 +139,11 @@ params_filter_read = "-drop_withheld -drop_duplicates -drop_return 0 -drop_numbe
                      -drop_xyz 660165 994546 57 660171 994549 300
                      -drop_xyz 612590 1026079 186 612639 1026136 220
                      -drop_xyz 612627 1026089 155 612630 1026093 220
-                     -drop_xyz 626337 1010752 35 626396 1010807 300"
+                     -drop_xyz 626337 1010752 35 626396 1010807 300
+                     -drop_xyz 627902 23 1014512 628076 1014658 300 
+                     -drop_xyz 628318 1014375 23 628458 1014375 300 
+                     -drop_xyz 624411 1014834 23 624725 1014936 300 
+                     -drop_xyz 629754 1013106 23 630044 1013366 300" # ships
 
 params_noise = list(
   classify_noise = TRUE,

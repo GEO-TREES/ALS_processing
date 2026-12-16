@@ -1,9 +1,6 @@
 # STAGE_2 is to be run after the core ALS processing pipeline is complete; 
 # it produces an automatic report assessing scan characteristics (pulse density, scan angle, and overlap) against GEO-TREES standards
 
-
-# -*- coding: utf-8 -*-
-#
 # STAGE 2: assessment of the acquisition and processing
 #
 # Run AFTER STAGE_1_processing.R has finished. The script renders the scan
@@ -69,14 +66,14 @@ date     = sub(".*_", "", parts[which(parts == "ALS") + 1])
 # has several clusters (subsites in GEO-TREES). 
 # Process every folder that holds an _L2/quality_scan.tif.
 files_quality = list.files(dir_processed, 
-                           pattern = "^quality_scan\\.tif$", 
+                           pattern = "^quality_scan_initial\\.tif$", 
                            recursive = TRUE, 
                            full.names = TRUE)
 files_quality = files_quality[basename(dirname(files_quality)) == "_L2"]
 dirs_output = dirname(dirname(files_quality))
 
 if(length(dirs_output) == 0) {
-  stop("No STAGE_1 outputs (_L2/quality_scan.tif) found in ", dir_processed)
+  stop("No STAGE_1 outputs (_L2/quality_scan_initial.tif) found in ", dir_processed)
 }
 cat("Found", length(dirs_output), "output folder(s) to process\n")
 
