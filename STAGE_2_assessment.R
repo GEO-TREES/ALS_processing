@@ -37,13 +37,13 @@ source("./ALS_processing_functions_als2canopy.R")   # make.paths() + packages
 library(quarto)
 
 # the generic Quarto code for generating the report
-file_report = normalizePath("./quality_scan_assessment.qmd", mustWork = TRUE)
+file_report = normalizePath("./quality_scan_assessment/quality_scan_assessment.qmd", mustWork = TRUE)
 
 #-------------------------------------------------------------------------------
 # PARAMETERS
 #-------------------------------------------------------------------------------
-dir_processed =  "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_03_output"
-tmpdir_processing = "/tmp/geotrees"
+dir_processed =  "/home/karl/work/dev/ALS_processing/03_output_Jenaro_ROI_06/"
+tmpdir_processing = "/home/karl/work/data/tmp/tmp_stage_2_jenaro_roi_06/"
 
 # GEO-TREES scenario, which sets the thresholds for the maximum scan angle and 
 # the minimum pulse density:

@@ -6049,6 +6049,10 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
           # add additional parameters
           outline_localCRS$prms_lspkf = paste0(params_dsmadaptive, collapse = " ")
           
+          # PROBLEM WITH JENARO ROI#01, I suspect no CRS and "xmin(centroids(project(outline_localCRS,"EPSG:4326")))" crashes
+          # browser()
+          # browser()
+          # 
           cat("\nadd computed scan information\n")
           # add computed scan information
           description_crs = terra::crs(crs_scan, describe = T) # simplify crs to name / EPSG code if possible

@@ -84,17 +84,19 @@ geotrees_helperfunctions = "./ALS_processing_functions_geotrees.R"
 source(geotrees_helperfunctions)
 
 system(paste("taskset -cp", Sys.getpid()))
+parallel::mcaffinity(1:24) # Reset the availability of 24 cores
+system(paste("taskset -cp", Sys.getpid()))
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#
 ##### 2. Processing parameters (fixed tile size) #####
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#
 # standard processing script, using a fixed tile size
 name_job = "TEST"
-type_file = "laz"
-dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_01_raw"
-dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_02_input"
-dir_processed =  "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_03_output"
-tmpdir_processing = "/tmp/geotrees"
+type_file = "las"
+dir_dataset = "/mnt/ecodata/LiDAR_fromRawToProc/America_SAm_PR_Euridice_Jenaro/firstversion_Products_Jenaro_Herrera/01_las_ordered/"
+dir_preprocessed_tiles = "/mnt/ecodata/LiDAR_fromRawToProc/America_SAm_PR_Euridice_Jenaro/firstversion_Products_Jenaro_Herrera/01_las_ordered/02_input_all_rois"
+dir_processed =  "03_output_Jenaro_all_rois"
+tmpdir_processing = "/home/karl/work/data/tmp/tmp_Jenaro_ROI_all_rois"
 path_lastools = ""
 resolution = 1.0
 n_cores = 10
@@ -123,7 +125,7 @@ params_filter_read = "-drop_withheld -drop_duplicates -drop_return 0 -drop_numbe
                      -drop_xyz 626337 1010752 35 626396 1010807 300"
 
 params_noise = list(
-  classify_noise = TRUE,
+  classify_noise = TRUE, # CORRECT classify_NOISE !
   overwrite = FALSE,
   adaptive = TRUE, # If FALSE, the user needs to set sor and/or parameters
   sor = list("k" = 8, "m" = 6),
