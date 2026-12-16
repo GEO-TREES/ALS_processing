@@ -3,7 +3,7 @@ The GEO-TREES airborne laser scanning (ALS) processing pipeline consists of open
 It is based on the Global Canopy Atlas (GCA, https://doi.org/10.1111/2041-210X.14416), relying heavily on lasR (https://r-lidar.github.io/lasR/index.html), lidR (https://r-lidar.github.io/lidRbook/), and terra (https://rspatial.github.io/terra/). It can be run locally or on the NASA/ESA Multi-Mission Algorithm and Analysis Platform (MAAP).
 
 ## STAGES
-The pipeline is organized into three stages, which should be run in order. 
+The pipeline is organized into stages which should be run in order. 
 
 ### <ins>STAGE_1_processing</ins>
 
@@ -11,9 +11,7 @@ STAGE_1 is an adaptation of the GCA. It takes raw point clouds as input and prod
 
 ### <ins>STAGE_2_assessment</ins>
 
-After initial processing is complete, the user uses STAGE_2 to perform three steps to assess the acquisition and processing: 
-
-produce an automated __scan quality report__ to assess the scan characteristics (pulse density, scan angle, and overlap) of the ALS acquisition against GEO-TREES standards.
+After initial processing is complete, STAGE_2 produces an automated __scan quality report__ to assess the scan characteristics (pulse density, scan angle, and overlap) of the ALS acquisition against GEO-TREES standards.
 
 ### <ins>STAGE_3_metrics</ins>
 
@@ -21,7 +19,7 @@ STAGE_3 produces L3 products (aggregated metrics describing canopy structure at 
 
 ### <ins>STAGE_4_sync</ins>
 
-STAGE_4 is only for users running the pipeline on NASA-ESA MAAP. It syncs selected folders of each acquisition from the local ALS_output directory to the same relative location in the GEO-TREES bucket, e.g.
+STAGE_4 is for users running the pipeline on NASA-ESA MAAP. It syncs selected folders of each acquisition from the local ALS_output directory to the same relative location in the GEO-TREES bucket, e.g.
 ```/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_03_output/...```
 to
 ```s3://nasa-maap-geotrees/PanamaCanal/ALS/Helicopter_2023-05-27/_03_output/...```
@@ -32,8 +30,10 @@ to
    - `STAGE_1_processing.R`
    - `STAGE_2_assessment.R`
    - `STAGE_3_metrics.R`
+   - `STAGE_4_sync.R`
    - `ALS_processing_functions_als2canopy.R`
    - `ALS_processing_functions_geotrees.R`
+   - `quality_scan_assessment.qmd`
 
 2. **Install the packages** (first time only). In the R console, run:
 
