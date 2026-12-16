@@ -13,15 +13,18 @@ STAGE_1 is an adaptation of the GCA. It takes raw point clouds as input and prod
 
 After initial processing is complete, the user uses STAGE_2 to perform three steps to assess the acquisition and processing: 
 
-&emsp;(1) check the geographic clustering and names of subsites,
-
-&emsp;(2) produce an automated __scan quality report__ to assess the scan characteristics (pulse density, scan angle, and overlap) of the ALS acquisition against GEO-TREES standards.
-
-&emsp;(3) optionally, sync the results to the correct buckets on MAAP
+produce an automated __scan quality report__ to assess the scan characteristics (pulse density, scan angle, and overlap) of the ALS acquisition against GEO-TREES standards.
 
 ### <ins>STAGE_3_metrics</ins>
 
 STAGE_3 produces L3 products (aggregated metrics describing canopy structure at the spatial resolution of biomass mapping). 
+
+### <ins>STAGE_4_sync</ins>
+
+STAGE_4 is only for users running the pipeline on NASA-ESA MAAP. It syncs selected folders of each acquisition from the local ALS_output directory to the same relative location in the GEO-TREES bucket, e.g.
+```/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_03_output/...```
+to
+```s3://nasa-maap-geotrees/PanamaCanal/ALS/Helicopter_2023-05-27/_03_output/...```
 
 ## RUNNING THE PIPELINE
 
