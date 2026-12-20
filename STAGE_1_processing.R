@@ -115,7 +115,7 @@ dir_processed =  "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/
 tmpdir_processing = "/tmp/geotrees"
 path_lastools = ""
 resolution = 1.0
-n_cores = 12
+n_cores = 8
 size_tile = 200
 size_buffer = 25
 
@@ -130,7 +130,8 @@ type_architecture = "64" # only needed if 32bit Windows should be forced; 32 can
 by_folder = TRUE # Replicate nested folder structure within dir_dataset if TRUE. If FALSE, process all .las/.laz files recursively
 find_clusters = FALSE   # TRUE: split disconnected point cloud groups into part_N folders
 
-subsample_voxel_size = 0.2  # Voxel subsample single returns, NULL if no subsampling needed
+# COMMENTED OUT BECAUSE CRASHING (empty chunks?)
+subsample_voxel_size = .2  # Voxel subsample single returns, NULL if no subsampling needed
 
 # points to filter when reading _02_input
 params_filter_read = "-drop_withheld -drop_duplicates -drop_return 0 -drop_number_of_returns 0

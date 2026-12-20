@@ -1033,18 +1033,19 @@ lasinfo.repair =  function(params_general){
 }
 
 
-# TEST to rename tiles by site and XY coords in a consistent way
+# function to rename tiles by site and XY coords in a consistent way
 # from wiesehahn on lasR discussions
+# this is needed because JR's fix doesn't work for write_copc()
 # function to get extent and center coordinate for a bunch of files
 get_tile_name <- function(path, full.names = TRUE){
   
   get_file_center <- function(file){
     fileheader <- lidR::readLASheader(file)
     
-    minx = fileheader$`Min X`
-    miny = fileheader$`Min Y`
-    maxx = fileheader$`Max X`
-    maxy = fileheader$`Max Y`
+    minx = as.integer(fileheader$`Min X`)
+    miny = as.integer(fileheader$`Min Y`)
+    maxx = as.integer(fileheader$`Max X`)
+    maxy = as.integer(fileheader$`Max Y`)
     
     meanx = as.integer(minx + 0.5*(maxx-minx))
     meany = as.integer(miny + 0.5*(maxy-miny))
@@ -1058,7 +1059,7 @@ get_tile_name <- function(path, full.names = TRUE){
     
   }
   
-  f <- list.files(path, pattern = "*.laz$", full.names = TRUE, recursive = TRUE)
+  f <- list.files(path, pattern = "*copc.laz$", full.names = TRUE, recursive = TRUE)
   return(as.data.frame(do.call(rbind, lapply(f, get_file_center))))
 }
 
@@ -1111,12 +1112,12 @@ las2las.initial = function(params_general, metadata, size_tile, path_output = ""
 
     angle_lim = NULL
     
-    if (is.null(params_general$subsample_voxel_size)) {
-      subsampling = NULL
-    } else {
-      subsampling = lasR::sampling_voxel(res = params_general$subsample_voxel_size, 
-                                         filter = "NumberOfReturns == 1")
-    }
+    # if (is.null(params_general$subsample_voxel_size)) {
+    #   subsampling = NULL
+    # } else {
+    #   subsampling = lasR::sampling_voxel(res = params_general$subsample_voxel_size, 
+    #                                      filter = "NumberOfReturns == 1")
+    # }
     
     # opt_filter = c(ifelse(!is.null(angle_lim), 
     #                       paste("-drop_abs_scan_angle_above", 
@@ -1132,7 +1133,8 @@ las2las.initial = function(params_general, metadata, size_tile, path_output = ""
                        "gpstime", "R", "G", "B", "NIR")
     
 
-    output_filename <- file.path(path_output, "*.copc.laz")
+    output_filename <- file.path(path_output, "*.copc.laz") # TO DO testing writing laz instead of copc to prevent empty chunks
+    # output_filename <- file.path(path_output, "*.laz")
 
     epsg_code <- as.numeric(strsplit(metadata$acq_crs, split = ":")[[1]][2])
 
@@ -1140,30 +1142,26 @@ las2las.initial = function(params_general, metadata, size_tile, path_output = ""
       ) + 
       lasR::set_crs(epsg_code) + 
       lasR::keep_attributes(opt_attributes) +
-      subsampling +
+      # subsampling + 
       lasR::write_copc(output_filename)
 
-    ctg <- lidR::readALScatalog(list.files(params_general$path_data, 
-                                           pattern = paste0("\\.", type_file), 
-                                           full.names = TRUE))
-    
-    opt_chunk_size(ctg) = size_tile
-
-    lasR::exec(
-      pipeline,
-      on = ctg,
-      ncores = params_general$n_cores,
-      progress = T
-    )
+    lasR::exec(pipeline, 
+               on = list.files(params_general$path_data,
+                                              pattern = paste0("\\.", params_general$type_file, "$"),
+                                              full.names = TRUE),
+               ncores = concurrent_files(params_general$n_cores),
+               chunk = size_tile,
+               buffer = 0,
+               progress = T)
     
     # # site_name = basename(dirname(dirname(dirname(dir_dataset))))
     # site_name = "Site"
 
-    # apply function on folder and rename laz files to xcenter_ycenter.copc.laz
+    # apply function on folder and rename laz files to XMIN_YMIN.copc.laz
     t <- get_tile_name(path_output, 
                        # site_name = site_name, 
                        full.names = T)
-    file.rename(from = t$file, to = fs::path(dirname(t$file), paste0(t$meanx, "_", t$meany, ".copc.laz"))) # TO DO, change with JR stuff
+    file.rename(from = t$file, to = fs::path(dirname(t$file), paste0(t$minx, "_", t$miny, ".copc.laz")))
     
   }
   
@@ -2223,7 +2221,15 @@ lasduplicate = function(params_general, path_output = "",  update.path = TRUE){
                         pattern = "*.laz$", full.names = TRUE)
     # output_filename <- file.path(path_output, "*.laz")
     
-    pipeline = lasR::reader_las(filter = params_general$params_filter_read) + 
+    pipeline = lasR::reader(filter = params_general$params_filter_read)
+    
+    # add a subsampling step to filter single returns if subsampling res not NULL
+    if (!is.null(params_general$subsample_voxel_size)) {
+      pipeline = pipeline + lasR::sampling_voxel(res = params_general$subsample_voxel_size,
+                                                 filter = "NumberOfReturns == 1")
+    }
+    
+    pipeline = pipeline +
       
       # either keep provider's noise classification or reset it to class 1
       params_general$opt_overwrite_noise +
@@ -2310,6 +2316,42 @@ lasnoise = function(params_general, path_output = "", step = 3, isolated = 3, up
       cat("Open Source denoising step !!!!")
       if (params_general$params_noise[[1]]$adaptive == TRUE)
       {
+        
+        # --- density factor from the subsampled points (used later to recompute 'isolated') ---
+        params_general$factor_density_subsample <- 1   # default: no change
+        
+        files <- list.files(params_general$path_02_input_cluster,
+                            pattern = paste0("\\.", params_general$type_file),
+                            full.names = TRUE)
+        
+        if (!is.null(params_general$subsample_voxel_size) && length(files) > 0) {
+          
+          set.seed(1)
+          files_sample <- sample(files, min(length(files), 50))   # a tile sample keeps this cheap
+          
+          # same reader and filter as the later pipeline; summarise before and after the thinning
+          pipe_density <- lasR::reader(filter = params_general$params_filter_read) +
+            lasR::summarise() +
+            lasR::sampling_voxel(res = params_general$subsample_voxel_size,
+                                 filter = "NumberOfReturns == 1") +
+            lasR::summarise()
+          
+          dens <- lapply(files_sample, function(f) {
+            ans <- tryCatch(lasR::exec(pipe_density, on = f, ncores = 1),
+                            error = function(e) NULL)
+            if (is.null(ans) || length(ans) < 2 || !(ans[[1]]$npoints > 0)) return(NULL)
+            data.frame(d_orig = ans[[1]]$density, d_thin = ans[[2]]$density)
+          })
+          dens <- do.call(rbind, dens)
+          
+          if (!is.null(dens) && nrow(dens) >= 5) {
+            params_general$factor_density_subsample <- unname(
+              quantile(dens$d_thin, 0.1, na.rm = TRUE) / quantile(dens$d_orig, 0.1, na.rm = TRUE))
+            cat("Density factor from subsampling:",
+                round(params_general$factor_density_subsample, 3), "\n")
+          }
+        }
+        
         params_general$open_pipeline = params_general$open_pipeline +
           lasR::classify_with_ivf(step, isolated)
         params_general$open_pipeline = params_general$open_pipeline +
@@ -3103,14 +3145,14 @@ filter.height = function(params_general, path_output = "", height_lim = 125, upd
     # lasindex(params_general)
   } else {
     cat("filter.height open source called...\n")
-    output_filename <- file.path(path_output, "*.laz")
+    output_filename <- file.path(path_output, "*.copc.laz")
 
     params_general$open_pipeline = params_general$open_pipeline +
       lasR::hag() + 
       edit_attribute(filter = paste0("HAG > ", height_lim), 
                      attribute = "Classification", 
                      value = 18) + 
-      lasR::write_las(output_filename)
+      lasR::write_copc(output_filename)
     
     # tri <- triangulate(filter = keep_ground_and_water())
     # extra <- add_extrabytes("int", "HAG", "Height Above Ground")
@@ -5027,7 +5069,7 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
             # GEOTREES QUALITY ASSESSMENT RASTERS
             cat("\nOpen source version\n")
             f.rasters_initial(path_02_input = params_general$path_02_input_cluster,
-                              path_dtm_provider = paths$path_dtm_provider,
+                              path_dtm = paths$path_dtm_provider,
                               path_classification_provider = paths$path_classification_provider,
                               path_quality_scan = paths$path_quality_scan_initial,
                               # opt_res = resolution, 

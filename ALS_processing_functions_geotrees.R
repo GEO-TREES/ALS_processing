@@ -496,7 +496,7 @@ f.outline = function(
 f.rasters_initial = function(
     input_pipeline = NULL,
     path_02_input,
-    path_dtm_provider,
+    path_dtm,
     # CRS_site,
     path_classification_provider,
     path_quality_scan,
@@ -517,8 +517,15 @@ f.rasters_initial = function(
 
     # lasR::set_crs(CRS_site) +
     
+    # lasR::dtm(res = 1, ofile = path_dtm_provider) +
+    
+    (tri = triangulate(max_edge = 100, filter = lasR::keep_ground_and_water())) +
+    
     # dtm_provider, RUN$rasterize
-    lasR::dtm(res = 1, ofile = path_dtm_provider) +
+    lasR::rasterize(res = 1, operators = tri, ofile = path_dtm) +
+    
+    # # write COG, ready to be implemented when JR releases it
+    # lasR::write_cog(dtm, ofile = path_dtm_provider, resampling = "bilinear") +
     
     # quality_scan metrics, RUN$rasterize.1
     lasR::rasterize(1, operators = c("|a|_min", "|a|_max", "|a|_mean", "|a|_median",
@@ -547,6 +554,9 @@ f.rasters_initial = function(
     # classification_provider, RUN$rasterize.5
     lasR::rasterize(1, operators = "c_max", filter = "", ofile = path_classification_provider)
   
+    # # write COG
+    # lasR::write_cog(c_max, ofile = path_classification_provider, resampling = "bilinear")
+  
   CTG = suppressMessages(lidR::readLAScatalog(path_02_input))
   # # drop empty chunks
   CTG = CTG[CTG$Number.of.point.records > 0]
@@ -559,7 +569,7 @@ f.rasters_initial = function(
   # run the pipeline
   RUN = lasR::exec(PIPELINE,
                    on = CTG,
-                   ncores = opt_cores,
+                   ncores = concurrent_files(opt_cores),
                    progress = TRUE)
   
   # rename layers before combining
@@ -675,7 +685,7 @@ f.dsm = function(
   # run the pipeline         
   RUN = lasR::exec(PIPELINE,
                    on = CTG,
-                   ncores = opt_cores,
+                   ncores = concurrent_files(opt_cores),
                    progress = TRUE)
   
   dtm = terra::rast(path_dtm)
@@ -903,7 +913,7 @@ f.dsm = function(
 #   # run the pipeline         
 #   RUN = lasR::exec(PIPELINE,
 #                    on = CTG,
-#                    ncores = opt_cores,
+#                    ncores = concurrent_files(opt_cores),
 #                    progress = TRUE)
 #   
 #   # read in the scan quality raster, retain pixels with local pulse density >= 2
@@ -1041,7 +1051,7 @@ f.dsm = function(
 #   # run the pipeline
 #   RUN = lasR::exec(PIPELINE,
 #                    on = CTG,
-#                    ncores = opt_cores,
+#                    ncores = concurrent_files(opt_cores),
 #                    progress = TRUE)
 #   
 #   # define a circular window with a 25 m radius

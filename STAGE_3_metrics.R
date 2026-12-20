@@ -111,7 +111,7 @@ for(path_output in dirs_output) {
     
     # terrain variables + terrain metrics (needs the canopy metrics rasters)
     f.terrain(res_grid = res_terrain,
-              path_terrain = paths$path_terrain_5m,
+              path_terrain = paths$path_terrain,
               path_dtm = paths$path_dtm,
               path_L3 = paths$path_L3,
               opt_resos = opt_resos)
