@@ -505,32 +505,26 @@ f.rasters_initial = function(
     opt_cores,
     opt_filter
 ) {
-  PIPELINE = lasR::reader_las(filter = opt_filter) +
+  # PIPELINE = lasR::reader_las(filter = opt_filter) +
   if (!is.null(input_pipeline)){
     initial_step = input_pipeline
-  }
-  else{
-    initial_step = lasR::reader_las(filter = opt_filter) 
+  } else {
+    initial_step = lasR::reader_las(filter = opt_filter)
   }
   
   PIPELINE = initial_step +
-
-    # lasR::set_crs(CRS_site) +
     
-    # lasR::dtm(res = 1, ofile = path_dtm_provider) +
-    
-    (tri = triangulate(max_edge = 100, filter = lasR::keep_ground_and_water())) +
+    (tri = lasR::triangulate(max_edge = 100, filter = lasR::keep_ground_and_water())) +
     
     # dtm_provider, RUN$rasterize
-    lasR::rasterize(res = 1, operators = tri, ofile = path_dtm) +
+    lasR::rasterize(1, operators = tri, ofile = path_dtm) +
     
     # # write COG, ready to be implemented when JR releases it
     # lasR::write_cog(dtm, ofile = path_dtm_provider, resampling = "bilinear") +
     
     # quality_scan metrics, RUN$rasterize.1
     lasR::rasterize(1, operators = c("|a|_min", "|a|_max", "|a|_mean", "|a|_median",
-                                     "z_count"),
-                    filter = "") +
+                                     "z_count")) +
     
     # # quality_scan metrics (use i so that the)
     # lasR::rasterize(c(1, 15), operators = c("i_count")) +
@@ -552,7 +546,7 @@ f.rasters_initial = function(
     lasR::filter_with_grid(1, operator = "max") +
     
     # classification_provider, RUN$rasterize.5
-    lasR::rasterize(1, operators = "c_max", filter = "", ofile = path_classification_provider)
+    lasR::rasterize(1, operators = "c_max", ofile = path_classification_provider)
   
     # # write COG
     # lasR::write_cog(c_max, ofile = path_classification_provider, resampling = "bilinear")
@@ -651,7 +645,7 @@ f.dsm = function(
     path_chm_lspikefree
 ) {
   
-  PIPELINE = lasR::reader_las(filter = c(lasR::keep_first(), lasR::drop_noise())) + 
+  PIPELINE = lasR::reader(filter = c(lasR::keep_first(), lasR::drop_noise())) + 
     
     # dsm_highest.tif; the maximum Z value in each cell
     lasR::rasterize(res = resolution, operators = "max") +

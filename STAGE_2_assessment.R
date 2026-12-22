@@ -39,7 +39,7 @@ file_report = normalizePath("./quality_scan_assessment.qmd", mustWork = TRUE)
 #-------------------------------------------------------------------------------
 # PARAMETERS
 #-------------------------------------------------------------------------------
-dir_processed =  "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_03_output"
+dir_processed =  "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_03_output/Gigante"
 tmpdir_processing = "/tmp/geotrees"
 
 # GEO-TREES scenario, which sets the thresholds for the maximum scan angle and 

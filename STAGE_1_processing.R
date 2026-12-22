@@ -69,6 +69,47 @@
 # use up-to-date versions of R version, R packages and LAStools! 
 # update.packages()
 
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# temporary fix to install lasR 0.23 to fix segfault error
+local({
+  min_version <- "0.23.0"
+  lib <- path.expand(file.path("~/R/lasr-lib", as.character(getRversion())))
+  src <- path.expand("~/R/src")
+  for (d in c(lib, src)) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+  
+  works <- function() tryCatch({
+    stopifnot(packageVersion("lasR", lib.loc = lib) >= min_version)
+    loadNamespace("lasR", lib.loc = lib)
+    TRUE
+  }, error = function(e) { message(conditionMessage(e)); FALSE })
+  
+  if (!works()) {
+    tarball <- file.path(src, paste0("lasR_", min_version, ".tar.gz"))
+    if (!file.exists(tarball)) {
+      got <- download.packages("lasR", destdir = src, type = "source",
+                               repos = "https://r-lidar.r-universe.dev")
+      tarball <- got[1, 2]
+    }
+    # no conda, no startup profiles
+    status <- system2("env", c(
+      "-i", paste0("HOME=", shQuote(path.expand("~"))),
+      "PATH=/usr/local/bin:/usr/bin:/bin",
+      "R_PROFILE=/dev/null", "R_PROFILE_USER=/dev/null",
+      "R_ENVIRON=/dev/null", "R_ENVIRON_USER=/dev/null",
+      paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = ":"))),
+      shQuote(file.path(R.home("bin"), "R")), "CMD", "INSTALL",
+      "-l", shQuote(lib), shQuote(tarball)))
+    if (status != 0 || !works()) stop("lasR build or load failed, see messages above.")
+  }
+  
+  .libPaths(c(lib, .libPaths()))
+  Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+})
+
+library(lasR)
+message("Using lasR ", packageVersion("lasR"))
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 # set working directory
 this_file = grep("^--file=", commandArgs(), value = TRUE)
 this_file = gsub("^--file=", "", this_file)
@@ -97,26 +138,26 @@ system(paste("taskset -cp", Sys.getpid()))
 name_job = "TEST"
 type_file = "laz"
 
-# ### Misiones 
+# ### Misiones
 # dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/Misiones/ALS/Airplane_2025-02-05/_01_raw"
 # dir_preprocessed_tiles = "/home/jovyan/ALS_output/Misiones/ALS/Airplane_2025-02-05/_02_input"
 # dir_processed =  "/home/jovyan/ALS_output/Misiones/ALS/Airplane_2025-02-05/_03_output"
 
-### PanamaCanal
-dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal/ALS/Helicopter_2023-05-27/_01_raw"
-dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_02_input"
-dir_processed =  "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_03_output"
+# ### PanamaCanal
+# dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal/ALS/Helicopter_2023-05-27/_01_raw"
+# dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_02_input"
+# dir_processed =  "/home/jovyan/ALS_output/PanamaCanal/ALS/Helicopter_2023-05-27/_03_output"
 
-# ### PanamaCanal_TEST
-# dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_01_raw"
-# dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_02_input"
-# dir_processed =  "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_03_output"
+### PanamaCanal_TEST
+dir_dataset = "/home/jovyan/my-team-buckets/nasa-maap-geotrees/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_01_raw/Gigante"
+dir_preprocessed_tiles = "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_02_input/Gigante"
+dir_processed =  "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-05-27/_03_output/Gigante"
 
 tmpdir_processing = "/tmp/geotrees"
 path_lastools = ""
 resolution = 1.0
 n_cores = 8
-size_tile = 200
+size_tile = 250
 size_buffer = 25
 
 # Not all parameters are useful with regards to the new open source version, has to be checked
@@ -141,7 +182,7 @@ params_filter_read = "-drop_withheld -drop_duplicates -drop_return 0 -drop_numbe
                      -drop_xyz 612590 1026079 186 612639 1026136 220
                      -drop_xyz 612627 1026089 155 612630 1026093 220
                      -drop_xyz 626337 1010752 35 626396 1010807 300
-                     -drop_xyz 627902 23 1014512 628076 1014658 300 
+                     -drop_xyz 627902 1014512 23 628076 1014658 300 
                      -drop_xyz 628318 1014375 23 628458 1014375 300 
                      -drop_xyz 624411 1014834 23 624725 1014936 300 
                      -drop_xyz 629754 1013106 23 630044 1013366 300" # ships

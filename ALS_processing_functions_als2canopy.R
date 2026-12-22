@@ -2428,7 +2428,7 @@ lasground_new = function(params_general, path_output = "", step = NULL, sub = NU
       lasR::classify_with_ptd(res = params_general$params_ground[[1]]$ptd$res,
                               angle = params_general$params_ground[[1]]$ptd$angle,
                               distance = params_general$params_ground[[1]]$ptd$distance,
-                              filter= "-keep_last",
+                              filter = "-keep_last", # this works!
                               spacing = params_general$params_ground[[1]]$ptd$spacing)
     
     # pipeline = lasR::classify_with_ptd() + lasR::write_las(output_filename)
@@ -3148,10 +3148,10 @@ filter.height = function(params_general, path_output = "", height_lim = 125, upd
     output_filename <- file.path(path_output, "*.copc.laz")
 
     params_general$open_pipeline = params_general$open_pipeline +
-      lasR::hag() + 
-      edit_attribute(filter = paste0("HAG > ", height_lim), 
-                     attribute = "Classification", 
-                     value = 18) + 
+      (tri = lasR::triangulate(filter = lasR::keep_ground_and_water(), max_edge = 100)) +
+      lasR::add_extrabytes(data_type = "double", name = "HAG", description = "Height Above Ground") +
+      lasR::transform_with(stage = tri, operator = "-", store_in_attribute = "HAG") +
+      lasR::edit_attribute(filter = paste0("HAG > ", height_lim), attribute = "Classification", value = 18L) +
       lasR::write_copc(output_filename)
     
     # tri <- triangulate(filter = keep_ground_and_water())
@@ -5170,7 +5170,7 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
           # should have a small impact on scans with little pulse density variation or low density scans, where the minimum of 5 points is usually significant
           # TODO: this function should actually be made a locally adaptive one
 
-          if (params_general$params_noise[[1]]$classify == TRUE){
+          if (params_general$params_noise[[1]]$classify_noise == TRUE){
             step_processing = paste0("denoise")
             cat("\nNoise removal\n")
 
@@ -5370,6 +5370,7 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
             }
           }
           else{
+            print(params_general$open_pipeline) # TO DO testing 
             f.rasters_initial(input_pipeline = params_general$open_pipeline, 
                               params_general$path_02_input_cluster,
                               paths$path_dtm,
