@@ -24,9 +24,12 @@
 #-------------------------------------------------------------------------------
 this_file = grep("^--file=", commandArgs(), value = TRUE)
 this_file = gsub("^--file=", "", this_file)
-if(length(this_file) == 0) this_file = rstudioapi::getSourceEditorContext()$path
-path = dirname(this_file)
-setwd(path)
+if (length(this_file) == 0) this_file = unlist(lapply(sys.frames(), `[[`, "ofile"))
+if (length(this_file) == 0 && requireNamespace("rstudioapi", quietly = TRUE) &&
+    rstudioapi::isAvailable()) {
+  this_file = rstudioapi::getSourceEditorContext()$path
+}
+if (length(this_file) > 0 && nzchar(this_file[1])) setwd(dirname(this_file[1]))
 
 # helper functions (same files as in STAGE_1)
 source("./ALS_processing_functions_als2canopy.R")   # make.paths() + packages
