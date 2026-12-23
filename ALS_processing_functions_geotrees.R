@@ -503,7 +503,8 @@ f.rasters_initial = function(
     # opt_chunk,
     # opt_select,
     opt_cores,
-    opt_filter
+    opt_filter,
+    opt_buffer
 ) {
   # PIPELINE = lasR::reader_las(filter = opt_filter) +
   if (!is.null(input_pipeline)){
@@ -514,7 +515,8 @@ f.rasters_initial = function(
   
   PIPELINE = initial_step +
     
-    (tri = lasR::triangulate(max_edge = 100, filter = lasR::keep_ground_and_water())) +
+    (tri = lasR::triangulate(max_edge = opt_buffer,
+                             filter = lasR::keep_ground_and_water())) +
     
     # dtm_provider, RUN$rasterize
     lasR::rasterize(1, operators = tri, ofile = path_dtm) +
@@ -556,9 +558,9 @@ f.rasters_initial = function(
   CTG = CTG[CTG$Number.of.point.records > 0]
   
   # # chunk size
-  # opt_chunk_size(CTG) = opt_chunk
-  # read in only classification
-  opt_select(CTG) = "xyzc"
+  opt_chunk_buffer(CTG) = opt_buffer
+  # # read in only classification
+  # opt_select(CTG) = "xyzc"
   
   # run the pipeline
   RUN = lasR::exec(PIPELINE,

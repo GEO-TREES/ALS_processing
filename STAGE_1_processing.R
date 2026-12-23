@@ -156,9 +156,9 @@ dir_processed =  "/home/jovyan/ALS_output/PanamaCanal_TEST/ALS/Helicopter_2023-0
 tmpdir_processing = "/tmp/geotrees"
 path_lastools = ""
 resolution = 1.0
-n_cores = 8
+n_cores = 10
 size_tile = 250
-size_buffer = 25
+size_buffer = 50 # also now sets max_edge for PTD
 
 # Not all parameters are useful with regards to the new open source version, has to be checked
 

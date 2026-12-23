@@ -2428,7 +2428,7 @@ lasground_new = function(params_general, path_output = "", step = NULL, sub = NU
       lasR::classify_with_ptd(res = params_general$params_ground[[1]]$ptd$res,
                               angle = params_general$params_ground[[1]]$ptd$angle,
                               distance = params_general$params_ground[[1]]$ptd$distance,
-                              filter = "-keep_last", # this works!
+                              filter = c("-keep_last", lasR::drop_noise()), # this works!
                               spacing = params_general$params_ground[[1]]$ptd$spacing)
     
     # pipeline = lasR::classify_with_ptd() + lasR::write_las(output_filename)
@@ -3148,7 +3148,7 @@ filter.height = function(params_general, path_output = "", height_lim = 125, upd
     output_filename <- file.path(path_output, "*.copc.laz")
 
     params_general$open_pipeline = params_general$open_pipeline +
-      (tri = lasR::triangulate(filter = lasR::keep_ground_and_water(), max_edge = 100)) +
+      (tri = lasR::triangulate(filter = lasR::keep_ground_and_water(), max_edge = params_general$buffer)) +
       lasR::add_extrabytes(data_type = "double", name = "HAG", description = "Height Above Ground") +
       lasR::transform_with(stage = tri, operator = "-", store_in_attribute = "HAG") +
       lasR::edit_attribute(filter = paste0("HAG > ", height_lim), attribute = "Classification", value = 18L) +
@@ -5074,7 +5074,8 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
                               path_quality_scan = paths$path_quality_scan_initial,
                               # opt_res = resolution, 
                               opt_cores=params_general$n_cores,
-                              opt_filter = params_general$params_filter_read)
+                              opt_filter = params_general$params_filter_read,
+                              opt_buffer = params_general$buffer)
             crs_scan = terra::crs(terra::rast(paths$path_classification_provider))
           }
           
@@ -5377,7 +5378,8 @@ process.datasubset = function(path_lastools, path_tmp, path_input, path_output, 
                               paths$path_classification,
                               paths$path_quality_scan,
                               opt_cores = params_general$n_cores,
-                              opt_filter = params_general$params_filter_read)
+                              opt_filter = params_general$params_filter_read,
+                              opt_buffer = params_general$buffer)
           }
 
           #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#
